@@ -2,13 +2,23 @@
 
 Build an Android and iOS app from the existing AgroTech web project. The mobile app will call **GraphQL only** for application data and actions. Keep the existing web app and backend as references while migrating features.
 
+## GraphQL backend
+
+The new backend is in `apps/api`; see its README for MongoDB and FastAPI configuration. It currently supports mobile browsing, login, and crop recommendation queries. The original GraphQL server still supplies functionality not yet migrated.
+
+## Mobile prototype
+
+The initial Expo app is in `apps/mobile`. It reads products and forum threads from the existing GraphQL server and supports sign-in with an existing account. Install dependencies in that directory, copy `.env.example` to `.env`, and set `EXPO_PUBLIC_GRAPHQL_URL` to the GraphQL endpoint reachable from your device. `10.0.2.2` works for the Android emulator; a physical device needs a reachable server address. Start the existing backend in `../AgroTech/backend/server` with its existing `MONGODB_URI` and `JWT_SECRET`, then run `npm start` in `apps/mobile`. Use HTTPS outside local development.
+
+This is an early prototype, not the complete system described below. Diagnosis, marketplace writes, forum interactions, and a production-ready backend are still to be implemented. See `docs/adr/001-existing-graphql-api.md`.
+
 ## Starting point
 
 - Source project: `../AgroTech/frontend` (Next.js/TypeScript) and `../AgroTech/backend/server` (Node.js/Apollo Server/MongoDB).
 - Existing GraphQL endpoint: `/graphql` (the server defaults to port `4001` locally). Its schema is in `../AgroTech/backend/server/src/schema/typeDefs.js`.
 - GraphQL already covers registration/login, current user, forum categories/threads/posts, products/search/nearby products, and reservations.
 - Some web features still use Next.js routes, the Python AI service, or a separate upload endpoint. They need GraphQL operations before they can appear in a GraphQL-only mobile app.
-- This repository currently contains a README only; the mobile application has not been scaffolded.
+- An initial Expo mobile application has been scaffolded under `apps/mobile`.
 
 ## Proposed mobile stack
 
