@@ -1,20 +1,26 @@
 import 'dotenv/config';
+import { setServers } from 'node:dns';
 import { createServer } from 'node:http';
 import { MongoClient } from 'mongodb';
 import { createYoga } from 'graphql-yoga';
 import jwt from 'jsonwebtoken';
-import { CropService } from './crop-service.js';
 import { createAppSchema } from './schema.js';
 
+// Atlas uses DNS SRV records. Use public resolvers when the local resolver
+// rejects Node's SRV lookups.
+setServers(['8.8.8.8', '8.8.4.4']);
+
 const mongoUri = process.env.MONGODB_URI;
+const cropMongoUri = process.env.CROP_MONGODB_URI || mongoUri;
 const jwtSecret = process.env.JWT_SECRET;
 if (!mongoUri || !jwtSecret || jwtSecret.length < 32 || jwtSecret === 'your-secret-key') throw new Error('Set MONGODB_URI and a JWT_SECRET of at least 32 characters');
 const port = Number(process.env.PORT || 4001);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT');
-const fastApiUrl = process.env.FASTAPI_URL || 'http://127.0.0.1:8000';
 const mongo = new MongoClient(mongoUri);
 await mongo.connect();
-const schema = createAppSchema(mongo.db(), new CropService(fastApiUrl), jwtSecret);
+const cropMongo = cropMongoUri === mongoUri ? mongo : new MongoClient(cropMongoUri!);
+if (cropMongo !== mongo) await cropMongo.connect();
+const schema = createAppSchema(mongo.db(), jwtSecret, cropMongo.db());
 const yoga = createYoga({
   schema,
   context: ({ request }) => {
@@ -30,5 +36,5 @@ const yoga = createYoga({
 const server = createServer(yoga);
 server.listen(port, () => console.log(`GraphQL API listening on port ${port}`));
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(signal, () => server.close(() => { void mongo.close(); }));
+  process.on(signal, () => server.close(() => { void mongo.close(); if (cropMongo !== mongo) void cropMongo.close(); }));
 }

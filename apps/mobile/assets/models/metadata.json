@@ -1,0 +1,145 @@
+{
+  "architecture": "MobileNetV3-Large features + modular heads",
+  "crop_names": [
+    "Bean",
+    "Brinjal",
+    "Corn",
+    "Grape",
+    "Image_Suitability",
+    "Potato",
+    "Rice",
+    "Tomato"
+  ],
+  "disease_names": {
+    "Bean": [
+      "Angular_Leaf_Spot",
+      "Bean_Rust",
+      "Healthy"
+    ],
+    "Brinjal": [
+      "Bacterial_Blight",
+      "Bacterial_Leaf_Spot",
+      "Bacterial_Wilt",
+      "Cercospora_Leaf_Spot",
+      "Healthy",
+      "Little_Leaf",
+      "Mosaic_Virus",
+      "Powdery_Mildew"
+    ],
+    "Corn": [
+      "Cercospora_leaf_spot",
+      "Common_rust",
+      "Healthy",
+      "Northern_Leaf_Blight"
+    ],
+    "Grape": [
+      "Black_rot",
+      "Esca",
+      "Healthy",
+      "Leaf_blight"
+    ],
+    "Image_Suitability": [
+      "Non_Plant"
+    ],
+    "Potato": [
+      "Early_blight",
+      "Healthy",
+      "Late_blight"
+    ],
+    "Rice": [
+      "Healthy",
+      "Insect",
+      "Leaf Scald",
+      "Rice Blast",
+      "Rice Leaffolder",
+      "Rice Stripes",
+      "Rice Tungro"
+    ],
+    "Tomato": [
+      "Bacterial_spot",
+      "Early_blight",
+      "Healthy",
+      "Late_blight",
+      "Leaf_Mold",
+      "Mosaic_virus",
+      "Septoria_leaf_spot",
+      "Spider_mites",
+      "Target_Spot",
+      "Yellow_Leaf_Curl_Virus"
+    ]
+  },
+  "final_names": [
+    "Bean/Angular_Leaf_Spot",
+    "Bean/Bean_Rust",
+    "Bean/Healthy",
+    "Brinjal/Bacterial_Blight",
+    "Brinjal/Bacterial_Leaf_Spot",
+    "Brinjal/Bacterial_Wilt",
+    "Brinjal/Cercospora_Leaf_Spot",
+    "Brinjal/Healthy",
+    "Brinjal/Little_Leaf",
+    "Brinjal/Mosaic_Virus",
+    "Brinjal/Powdery_Mildew",
+    "Corn/Cercospora_leaf_spot",
+    "Corn/Common_rust",
+    "Corn/Healthy",
+    "Corn/Northern_Leaf_Blight",
+    "Grape/Black_rot",
+    "Grape/Esca",
+    "Grape/Healthy",
+    "Grape/Leaf_blight",
+    "Image_Suitability/Non_Plant",
+    "Potato/Early_blight",
+    "Potato/Healthy",
+    "Potato/Late_blight",
+    "Rice/Healthy",
+    "Rice/Insect",
+    "Rice/Leaf Scald",
+    "Rice/Rice Blast",
+    "Rice/Rice Leaffolder",
+    "Rice/Rice Stripes",
+    "Rice/Rice Tungro",
+    "Tomato/Bacterial_spot",
+    "Tomato/Early_blight",
+    "Tomato/Healthy",
+    "Tomato/Late_blight",
+    "Tomato/Leaf_Mold",
+    "Tomato/Mosaic_virus",
+    "Tomato/Septoria_leaf_spot",
+    "Tomato/Spider_mites",
+    "Tomato/Target_Spot",
+    "Tomato/Yellow_Leaf_Curl_Virus"
+  ],
+  "offsets": {
+    "Bean": 0,
+    "Brinjal": 3,
+    "Corn": 11,
+    "Grape": 15,
+    "Image_Suitability": 19,
+    "Potato": 20,
+    "Rice": 23,
+    "Tomato": 30
+  },
+  "non_plant_category": "Image_Suitability",
+  "image_size": 224,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "layout": "NCHW",
+  "feature_shape": [
+    1,
+    960,
+    7,
+    7
+  ],
+  "parameters": 4276511,
+  "torch_version": "2.11.0+cu130",
+  "outputs": "logits"
+}
