@@ -1,0 +1,34 @@
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+.expo/
+.turbo/
+.cache/
+*.tsbuildinfo
+
+# Local environment files (keep example templates)
+.env
+.env.*
+!.env.example
+
+# Logs and temporary files
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.metro-health-check*
+*.tmp
+
+# Local editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Python-generated files
+__pycache__/
+*.py[cod]
+.venv/
+venv/

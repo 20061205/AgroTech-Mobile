@@ -1,0 +1,112 @@
+import { createSchema } from 'graphql-yoga';
+import { GraphQLError } from 'graphql';
+import { ObjectId, type Db, type Document } from 'mongodb';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+
+type Context = { userId: string | null };
+const fail = (message: string, code = 'BAD_USER_INPUT') => new GraphQLError(message, { extensions: { code } });
+const oid = (value: string, name = 'ID') => { if (!ObjectId.isValid(value)) throw fail(`Invalid ${name}`); return new ObjectId(value); };
+const signedIn = (c: Context) => c.userId ? oid(c.userId, 'session') : (() => { throw fail('Sign in is required', 'UNAUTHENTICATED'); })();
+const iso = (value: unknown) => value instanceof Date ? value.toISOString() : value ? String(value) : null;
+const product = (row: Document) => ({ ...row, id: String(row._id), farmerId: row.farmerId ? String(row.farmerId) : null, description: row.description || '', unit: row.unit || 'kg', images: Array.isArray(row.images) ? row.images : [], pricePerKg: Number(row.pricePerKg), availableQuantityKg: Number(row.availableQuantityKg), totalQuantityKg: Number(row.totalQuantityKg ?? row.availableQuantityKg), createdAt: iso(row.createdAt ?? row.created_at), updatedAt: iso(row.updatedAt ?? row.createdAt ?? row.created_at) });
+const user = (row: Document) => ({ ...row, id: String(row._id), roles: Array.isArray(row.roles) ? row.roles.map((r: unknown) => String(r).toUpperCase()) : ['FARMER'] });
+const crop = (row: Document) => {
+  const instructions = row.detailedInstructions && typeof row.detailedInstructions === 'object' ? row.detailedInstructions as Document : {};
+  const fertilizerApplications = instructions.fertilizerSchedule && typeof instructions.fertilizerSchedule === 'object'
+    ? Object.entries(instructions.fertilizerSchedule as Document).map(([stage, values]) => ({ stage, entries: values && typeof values === 'object' && !Array.isArray(values) ? Object.entries(values as Document).map(([name, value]) => ({ name, value: String(value) })) : [{ name: 'amount', value: String(values) }] }))
+    : [];
+  return {
+    id: String(row._id), cropKey: typeof row.cropKey === 'string' && row.cropKey.trim() ? row.cropKey : row.id == null ? String(row._id) : 'legacy-crop-' + String(row.id),
+    name: typeof row.name === 'string' && row.name.trim() ? row.name : typeof row.cropKey === 'string' ? row.cropKey : 'Unnamed crop',
+    scientificName: typeof row.scientificName === 'string' ? row.scientificName : null, type: typeof row.type === 'string' ? row.type : null, description: typeof row.description === 'string' ? row.description : null,
+    suitability: typeof row.suitability === 'number' ? row.suitability : null, plantingTime: typeof row.plantingTime === 'string' ? row.plantingTime : null, harvestTime: typeof row.harvestTime === 'string' ? row.harvestTime : null, waterRequirement: typeof row.waterRequirement === 'string' ? row.waterRequirement : null,
+    temperatureRange: row.temperatureRange && typeof row.temperatureRange === 'object' ? row.temperatureRange : null, phRange: row.phRange && typeof row.phRange === 'object' ? row.phRange : null, image: typeof row.image === 'string' ? row.image : null,
+    legacyInstructions: { soilPreparation: typeof instructions.soilPreparation === 'string' ? instructions.soilPreparation : null, nurseryManagement: typeof instructions.nurseryManagement === 'string' ? instructions.nurseryManagement : null, planting: typeof instructions.planting === 'string' ? instructions.planting : null, seedRequirement: typeof instructions.seedRequirement === 'string' ? instructions.seedRequirement : null, care: typeof instructions.care === 'string' ? instructions.care : null, harvest: typeof instructions.harvest === 'string' ? instructions.harvest : null, yield: typeof instructions.yield === 'string' ? instructions.yield : null, pests: Array.isArray(instructions.pests) ? instructions.pests.filter((x: unknown): x is string => typeof x === 'string') : [], diseases: Array.isArray(instructions.diseases) ? instructions.diseases.filter((x: unknown): x is string => typeof x === 'string') : [], releasedVarieties: Array.isArray(instructions.releasedVarieties) ? instructions.releasedVarieties.filter((x: unknown): x is string => typeof x === 'string') : [], specialNotes: Array.isArray(instructions.specialNotes) ? instructions.specialNotes.filter((x: unknown): x is string => typeof x === 'string') : [], fertilizerApplications },
+  };
+};
+
+export function createAppSchema(database: Db, jwtSecret: string, cropDatabase: Db = database) {
+  const pages = (limit: number, offset: number) => ({ skip: Math.max(0, offset), limit: Math.min(100, Math.max(1, limit)) });
+  return createSchema<Context>({
+    typeDefs: `
+      enum UserRole { FARMER CUSTOMER MODERATOR ADMINISTRATOR }
+      enum OrderStatus { PLACED ACCEPTED REJECTED FULFILLED CANCELLED EXPIRED }
+      type User { id: ID!, username: String!, name: String, email: String!, roles: [UserRole!]! }
+      type AuthPayload { token: String!, user: User! }
+      type Product { id: ID!, farmerId: ID, title: String!, description: String!, cropType: String!, pricePerKg: Float!, availableQuantityKg: Float!, totalQuantityKg: Float!, unit: String!, images: [String!]!, address: String, createdAt: String, updatedAt: String }
+      type Category { id: ID!, name: String! }
+      type Thread { id: ID!, title: String!, post_count: Int!, category: Category!, createdAt: String }
+      type Post { id: ID!, threadId: ID!, content: String!, authorName: String!, createdAt: String! }
+      type Range { min: Float, max: Float }
+      type FertilizerEntry { name: String!, value: String! }
+      type FertilizerApplication { stage: String!, entries: [FertilizerEntry!]! }
+      type LegacyCropInstructions { soilPreparation: String, nurseryManagement: String, planting: String, seedRequirement: String, care: String, harvest: String, yield: String, pests: [String!]!, diseases: [String!]!, releasedVarieties: [String!]!, specialNotes: [String!]!, fertilizerApplications: [FertilizerApplication!]! }
+      type Crop { id: ID!, cropKey: String!, name: String!, scientificName: String, type: String, description: String, suitability: Int, plantingTime: String, harvestTime: String, waterRequirement: String, temperatureRange: Range, phRange: Range, image: String, legacyInstructions: LegacyCropInstructions! }
+      type Source { title: String!, url: String, reviewedAt: String }
+      type CropGuide { id: ID!, cropId: ID!, stage: String, region: String, watering: String, guidance: String, source: Source, reviewedAt: String }
+      type FertilizerGuide { id: ID!, cropId: ID!, stage: String, region: String, guidance: String, restrictions: String, source: Source, reviewedAt: String }
+      type DiseaseGuide { id: ID!, cropId: ID!, diseaseKey: String!, symptoms: String, management: String, source: Source, reviewedAt: String }
+      type MarketPrice { id: ID!, cropId: ID!, marketId: String!, grade: String, unit: String!, currency: String!, min: Float, max: Float, average: Float, observationDate: String!, fetchedAt: String! }
+      type Order { id: ID!, listing: Product!, quantityKg: Float!, unitPriceMinor: Int!, totalMinor: Int!, currency: String!, status: OrderStatus!, createdAt: String! }
+      input LoginInput { email: String!, password: String! }
+      input RegisterInput { username: String!, name: String, email: String!, password: String!, roles: [UserRole!] }
+      input CreateListingInput { title: String!, description: String!, cropType: String!, pricePerKg: Float!, quantityKg: Float!, unit: String!, address: String, clientMutationId: String! }
+      input PlaceOrderInput { listingId: ID!, quantityKg: Float!, clientMutationId: String! }
+      input CreateQuestionInput { title: String!, body: String!, categoryName: String!, clientMutationId: String! }
+      input CreateReplyInput { threadId: ID!, body: String!, clientMutationId: String! }
+      type Query {
+        me: User
+        products(limit: Int = 20, offset: Int = 0): [Product!]!
+        listings(limit: Int = 20, offset: Int = 0, cropType: String): [Product!]!
+        myListings(limit: Int = 20, offset: Int = 0): [Product!]!
+        myOrders(limit: Int = 20, offset: Int = 0): [Order!]!
+        threads(limit: Int = 10, offset: Int = 0): [Thread!]!
+        posts(threadId: ID!, limit: Int = 50): [Post!]!
+        crops(limit: Int = 50): [Crop!]!
+        cropGuide(cropId: ID!, stage: String, region: String): CropGuide
+        fertilizerGuide(cropId: ID!, stage: String, region: String): FertilizerGuide
+        diseaseGuide(cropId: ID!, diseaseKey: String!): DiseaseGuide
+        marketPrices(cropId: ID, marketId: String, limit: Int = 30): [MarketPrice!]!
+      }
+      type Mutation {
+        register(input: RegisterInput!): AuthPayload!
+        login(input: LoginInput!): AuthPayload!
+        createListing(input: CreateListingInput!): Product!
+        placeOrder(input: PlaceOrderInput!): Order!
+        transitionOrder(id: ID!, status: OrderStatus!): Order!
+        createQuestion(input: CreateQuestionInput!): Thread!
+        createReply(input: CreateReplyInput!): Post!
+      }
+    `,
+    resolvers: {
+      Query: {
+        me: async (_: unknown, __: unknown, c: Context) => { if (!c.userId) return null; const row = await database.collection('users').findOne({ _id: oid(c.userId) }); return row ? user(row) : null; },
+        products: async (_: unknown, a: { limit: number; offset: number }) => { const p = pages(a.limit, a.offset); return database.collection('products').find({ availableQuantityKg: { $gt: 0 } }).sort({ createdAt: -1 }).skip(p.skip).limit(p.limit).toArray().then(rows => rows.map(product)); },
+        listings: async (_: unknown, a: { limit: number; offset: number; cropType?: string }) => { const p = pages(a.limit, a.offset); return database.collection('products').find({ availableQuantityKg: { $gt: 0 }, ...(a.cropType ? { cropType: a.cropType } : {}) }).sort({ createdAt: -1 }).skip(p.skip).limit(p.limit).toArray().then(rows => rows.map(product)); },
+        myListings: async (_: unknown, a: { limit: number; offset: number }, c: Context) => { const p = pages(a.limit, a.offset); return database.collection('products').find({ farmerId: signedIn(c) }).sort({ createdAt: -1 }).skip(p.skip).limit(p.limit).toArray().then(rows => rows.map(product)); },
+        myOrders: async (_: unknown, a: { limit: number; offset: number }, c: Context) => { const p = pages(a.limit, a.offset); return database.collection('orders').find({ buyerId: signedIn(c) }).sort({ createdAt: -1 }).skip(p.skip).limit(p.limit).toArray(); },
+        threads: async (_: unknown, a: { limit: number; offset: number }) => { const p = pages(a.limit, a.offset); const rows = await database.collection('threads').aggregate([{ $sort: { last_updated: -1 } }, { $skip: p.skip }, { $limit: p.limit }, { $lookup: { from: 'categories', localField: 'category_id', foreignField: '_id', as: 'categories' } }, { $lookup: { from: 'posts', localField: '_id', foreignField: 'thread_id', as: 'postRows' } }]).toArray(); return rows.filter(x => x.categories[0]).map(x => ({ id: String(x._id), title: x.title, post_count: x.postRows.length, category: { id: String(x.categories[0]._id), name: x.categories[0].name }, createdAt: iso(x.created_at) })); },
+        posts: async (_: unknown, a: { threadId: string; limit: number }) => { const rows = await database.collection('posts').aggregate([{ $match: { thread_id: oid(a.threadId, 'thread') } }, { $sort: { created_at: 1 } }, { $limit: Math.min(100, Math.max(1, a.limit)) }, { $lookup: { from: 'users', localField: 'user_id', foreignField: '_id', as: 'authors' } }]).toArray(); return rows.map(x => ({ id: String(x._id), threadId: String(x.thread_id), content: x.content, authorName: x.authors[0]?.name || x.authors[0]?.username || 'Farmer', createdAt: iso(x.created_at) || new Date().toISOString() })); },
+        crops: async (_: unknown, a: { limit: number }) => cropDatabase.collection('crops').find({}).sort({ name: 1, cropKey: 1 }).limit(Math.min(100, Math.max(1, a.limit))).toArray().then(rows => rows.map(crop)),
+        cropGuide: (_: unknown, a: Record<string, string | undefined>) => guide(database, 'cropGuides', a),
+        fertilizerGuide: (_: unknown, a: Record<string, string | undefined>) => guide(database, 'fertilizerGuides', a),
+        diseaseGuide: (_: unknown, a: Record<string, string | undefined>) => guide(database, 'diseaseGuides', a),
+        marketPrices: async (_: unknown, a: { cropId?: string; marketId?: string; limit: number }) => database.collection('marketPrices').find({ ...(a.cropId ? { cropId: oid(a.cropId, 'crop') } : {}), ...(a.marketId ? { marketId: a.marketId } : {}) }).sort({ observationDate: -1 }).limit(Math.min(100, Math.max(1, a.limit))).toArray().then(rows => rows.map(x => ({ ...x, id: String(x._id), cropId: String(x.cropId), min: x.min == null ? null : Number(x.min), max: x.max == null ? null : Number(x.max), average: x.average == null ? null : Number(x.average), observationDate: iso(x.observationDate) || '', fetchedAt: iso(x.fetchedAt) || '' }))),
+      },
+      Mutation: {
+        register: async (_: unknown, a: { input: { username: string; name?: string; email: string; password: string; roles?: string[] } }) => { const x = a.input; const username = x.username.trim(); const email = x.email.trim().toLowerCase(); if (!/^[a-zA-Z0-9_-]{3,30}$/.test(username) || !/^\S+@\S+\.\S+$/.test(email) || x.password.length < 8 || x.password.length > 128) throw fail('Enter a valid username, email, and password of 8–128 characters'); const roles = [...new Set(x.roles?.length ? x.roles : ['FARMER'])]; try { const result = await database.collection('users').insertOne({ username, name: x.name?.trim() || null, email, password: await bcrypt.hash(x.password, 12), roles: roles.map(r => r.toLowerCase()), createdAt: new Date() }); const account = { id: String(result.insertedId), username, name: x.name?.trim() || null, email, roles }; return { token: jwt.sign({ userId: account.id }, jwtSecret, { expiresIn: '7d' }), user: account }; } catch (e: unknown) { if (typeof e === 'object' && e && 'code' in e && e.code === 11000) throw fail('An account with that email or username already exists', 'CONFLICT'); throw e; } },
+        login: async (_: unknown, a: { input: { email: string; password: string } }) => { const row = await database.collection('users').findOne({ email: a.input.email.trim().toLowerCase() }); if (!row || typeof row.password !== 'string' || !await bcrypt.compare(a.input.password, row.password)) throw fail('Invalid credentials', 'UNAUTHENTICATED'); return { token: jwt.sign({ userId: String(row._id) }, jwtSecret, { expiresIn: '7d' }), user: user(row) }; },
+        createListing: async (_: unknown, a: { input: { title: string; description: string; cropType: string; pricePerKg: number; quantityKg: number; unit: string; address?: string; clientMutationId: string } }, c: Context) => { const farmerId = signedIn(c); const x = a.input; if (!x.clientMutationId || x.title.trim().length < 2 || x.description.trim().length < 2 || x.pricePerKg < 0 || x.quantityKg <= 0 || !x.unit.trim()) throw fail('Listing details are invalid'); const found = await database.collection('products').findOne({ farmerId, clientMutationId: x.clientMutationId }); if (found) return product(found); const now = new Date(); const row = { farmerId, clientMutationId: x.clientMutationId, title: x.title.trim(), description: x.description.trim(), cropType: x.cropType.trim(), pricePerKg: x.pricePerKg, totalQuantityKg: x.quantityKg, availableQuantityKg: x.quantityKg, unit: x.unit.trim(), address: x.address?.trim() || null, images: [], createdAt: now, updatedAt: now }; const result = await database.collection('products').insertOne(row); return product({ _id: result.insertedId, ...row }); },
+        placeOrder: async (_: unknown, a: { input: { listingId: string; quantityKg: number; clientMutationId: string } }, c: Context) => { const buyerId = signedIn(c); const x = a.input; if (!x.clientMutationId || x.quantityKg <= 0) throw fail('Order quantity and request ID are required'); const duplicate = await database.collection('orders').findOne({ buyerId, clientMutationId: x.clientMutationId }); if (duplicate) return duplicate; const listingId = oid(x.listingId, 'listing'); const listing = await database.collection('products').findOneAndUpdate({ _id: listingId, farmerId: { $ne: buyerId }, availableQuantityKg: { $gte: x.quantityKg } }, { $inc: { availableQuantityKg: -x.quantityKg }, $set: { updatedAt: new Date() } }, { returnDocument: 'after' }); if (!listing) throw fail('This listing is unavailable or does not have enough stock', 'OUT_OF_STOCK'); const now = new Date(); const order = { buyerId, farmerId: listing.farmerId, listingId, clientMutationId: x.clientMutationId, quantityKg: x.quantityKg, unitPriceMinor: Math.round(Number(listing.pricePerKg) * 100), totalMinor: Math.round(Number(listing.pricePerKg) * x.quantityKg * 100), currency: 'LKR', status: 'PLACED', createdAt: now, updatedAt: now, listingSnapshot: product(listing) }; const result = await database.collection('orders').insertOne(order); return { _id: result.insertedId, ...order, listing: product(listing) }; },
+        transitionOrder: async (_: unknown, a: { id: string; status: string }, c: Context) => { const actor = signedIn(c); const order = await database.collection('orders').findOne({ _id: oid(a.id, 'order') }); if (!order) throw fail('Order not found', 'NOT_FOUND'); const isFarmer = order.farmerId.equals(actor); const isBuyer = order.buyerId.equals(actor); const valid = (isFarmer && ['ACCEPTED', 'REJECTED', 'FULFILLED'].includes(a.status)) || (isBuyer && a.status === 'CANCELLED'); if (!valid) throw fail('This order transition is not allowed', 'FORBIDDEN'); await database.collection('orders').updateOne({ _id: order._id, status: order.status }, { $set: { status: a.status, updatedAt: new Date() } }); return { ...order, status: a.status }; },
+        createQuestion: async (_: unknown, a: { input: { title: string; body: string; categoryName: string; clientMutationId: string } }, c: Context) => { const userId = signedIn(c); const x = a.input; if (x.title.trim().length < 3 || x.body.trim().length < 3 || x.categoryName.trim().length < 2 || !x.clientMutationId) throw fail('Question title, details, category, and request ID are required'); const exists = await database.collection('threads').findOne({ user_id: userId, clientMutationId: x.clientMutationId }); if (exists) return thread(database, exists); const category = await database.collection('categories').findOneAndUpdate({ name: x.categoryName.trim() }, { $setOnInsert: { name: x.categoryName.trim(), created_at: new Date() } }, { upsert: true, returnDocument: 'after' }); const now = new Date(); const insert = await database.collection('threads').insertOne({ user_id: userId, category_id: category!._id, clientMutationId: x.clientMutationId, title: x.title.trim(), created_at: now, last_updated: now, is_locked: false }); await database.collection('posts').insertOne({ thread_id: insert.insertedId, user_id: userId, content: x.body.trim(), created_at: now, image_urls: [] }); return { id: String(insert.insertedId), title: x.title.trim(), post_count: 1, category: { id: String(category!._id), name: category!.name }, createdAt: now.toISOString() }; },
+        createReply: async (_: unknown, a: { input: { threadId: string; body: string; clientMutationId: string } }, c: Context) => { const userId = signedIn(c); const x = a.input; if (x.body.trim().length < 2 || !x.clientMutationId) throw fail('Reply and request ID are required'); const threadId = oid(x.threadId, 'thread'); const active = await database.collection('threads').findOne({ _id: threadId, is_locked: { $ne: true } }); if (!active) throw fail('Thread is unavailable', 'NOT_FOUND'); const exists = await database.collection('posts').findOne({ user_id: userId, clientMutationId: x.clientMutationId }); if (exists) return post(database, exists); const now = new Date(); const result = await database.collection('posts').insertOne({ thread_id: threadId, user_id: userId, clientMutationId: x.clientMutationId, content: x.body.trim(), created_at: now, image_urls: [] }); await database.collection('threads').updateOne({ _id: threadId }, { $set: { last_updated: now } }); return { id: String(result.insertedId), threadId: String(threadId), content: x.body.trim(), authorName: 'You', createdAt: now.toISOString() }; },
+      },
+      Order: { listing: async (row: Document) => row.listing || row.listingSnapshot || product((await database.collection('products').findOne({ _id: row.listingId }))!) },
+    },
+  });
+}
+async function guide(db: Db, collection: string, args: Record<string, string | undefined>) { const filter: Record<string, unknown> = { cropId: oid(args.cropId!, 'crop') }; if (args.stage) filter.stage = args.stage; if (args.region) filter.region = args.region; if (args.diseaseKey) filter.diseaseKey = args.diseaseKey; const row = await db.collection(collection).findOne(filter); return row ? { ...row, id: String(row._id), cropId: String(row.cropId), reviewedAt: iso(row.reviewedAt), source: row.source || null } : null; }
+async function thread(db: Db, row: Document) { const category = await db.collection('categories').findOne({ _id: row.category_id }); const count = await db.collection('posts').countDocuments({ thread_id: row._id }); return { id: String(row._id), title: row.title, post_count: count, category: { id: String(category?._id), name: category?.name || 'General' }, createdAt: iso(row.created_at) }; }
+async function post(db: Db, row: Document) { const author = await db.collection('users').findOne({ _id: row.user_id }); return { id: String(row._id), threadId: String(row.thread_id), content: row.content, authorName: author?.name || author?.username || 'Farmer', createdAt: iso(row.created_at) || new Date().toISOString() }; }
