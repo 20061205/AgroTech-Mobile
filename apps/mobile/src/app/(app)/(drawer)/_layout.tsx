@@ -6,6 +6,7 @@ import { useTheme } from '@/theme';
 
 const screens: { name: string; title: string; icon: IconName }[] = [
   { name: 'index', title: 'Home', icon: 'home' },
+  { name: 'crops', title: 'Crop Library', icon: 'library' },
   { name: 'market', title: 'Market', icon: 'market' },
   { name: 'scan', title: 'Crop scan', icon: 'scan' },
   { name: 'community', title: 'Community', icon: 'community' },
