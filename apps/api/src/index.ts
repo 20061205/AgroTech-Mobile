@@ -5,6 +5,7 @@ import { MongoClient } from 'mongodb';
 import { createYoga } from 'graphql-yoga';
 import jwt from 'jsonwebtoken';
 import { createAppSchema } from './schema.js';
+import { defaultAssistantProviders } from './assistant-providers.js';
 
 // Atlas uses DNS SRV records. Use public resolvers when the local resolver
 // rejects Node's SRV lookups.
@@ -20,7 +21,7 @@ const mongo = new MongoClient(mongoUri);
 await mongo.connect();
 const cropMongo = cropMongoUri === mongoUri ? mongo : new MongoClient(cropMongoUri!);
 if (cropMongo !== mongo) await cropMongo.connect();
-const schema = createAppSchema(mongo.db(), jwtSecret, cropMongo.db());
+const schema = createAppSchema(mongo.db(), jwtSecret, cropMongo.db(), defaultAssistantProviders());
 const yoga = createYoga({
   schema,
   context: ({ request }) => {
