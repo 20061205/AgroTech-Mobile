@@ -10,6 +10,7 @@
     "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {
+    "@tavily/core": "^1.1.0",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.11",
     "bcryptjs": "^3.0.3",

@@ -32,11 +32,15 @@ PORT=4001
 MONGODB_URI=your-main-mongodb-connection-string
 CROP_MONGODB_URI=your-crop-database-connection-string
 JWT_SECRET=replace-with-a-private-secret-of-at-least-32-characters
+OPENWEATHER_API_KEY=your-openweather-api-key
+TAVILY_API_KEY=your-tavily-api-key
 ```
 
 `MONGODB_URI` should point to the database containing users, products, forum posts, orders, guides, market prices, and assistant messages. `CROP_MONGODB_URI` may use the same connection string or a separate database containing the `crops` collection.
 
-Do not commit `.env`; it may contain database credentials and signing secrets.
+`OPENWEATHER_API_KEY` enables assistant weather forecasts. `TAVILY_API_KEY` enables the assistant's external search fallback; when it is blank, the assistant safely reports that fallback is unavailable. Create the key in the Tavily dashboard.
+
+Do not commit `.env`; it contains database credentials, signing secrets, and provider API keys. Provider keys belong only in `apps/api/.env`, never in the mobile `.env`.
 
 Start the backend:
 
@@ -98,7 +102,7 @@ Restart Expo whenever `.env` changes.
 
 ## 3. Run the mobile application
 
-For screens that do not need the ONNX disease scanner:
+For screens that do not need the ONNX disease scanner, including crop guides, market prices, weather, and Tavily fallback:
 
 ```powershell
 npm start
@@ -114,7 +118,7 @@ The tunnel connects the phone to Expo, but the phone still needs to reach the Gr
 
 ## 4. Run disease scanning on Android
 
-The disease scanner uses `onnxruntime-react-native`, so it does not run in standard Expo Go. Connect an Android phone by USB with USB debugging enabled, or start an Android emulator, then run:
+The assistant disease feature uses `onnxruntime-react-native`, so it does not run in standard Expo Go. Connect an Android phone by USB with USB debugging enabled, or start an Android emulator, then run:
 
 ```powershell
 cd E:\AgroTech_mobile\AgroTech-Mobile\apps\mobile
@@ -128,6 +132,8 @@ npm start
 ```
 
 Rebuild with `npm run android` after changing native dependencies or Expo plugins.
+
+In the Assistant screen, choose **Leaf disease**, take or select a clear leaf photo, select **Analyze leaf**, then ask a question. Inference runs locally. The backend receives only the predicted crop/disease labels, confidence scores, and model bundle identifier.
 
 ## 5. Verify the connection
 
