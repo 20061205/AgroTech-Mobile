@@ -43,7 +43,6 @@
   },
   "scripts": {
     "start": "expo start",
-    "reset-project": "node ./scripts/reset-project.js",
     "postinstall": "node ./scripts/patch-native-builds.cjs",
     "android": "expo run:android",
     "ios": "expo run:ios",

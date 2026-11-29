@@ -1,0 +1,27 @@
+import { Stack } from 'expo-router';
+
+import { useTheme } from '@/theme';
+
+// Deep links into a detail screen still get the drawer underneath to go back to.
+export const unstable_settings = { initialRouteName: '(drawer)' };
+
+/** Signed-in area: the drawer, plus detail and form screens pushed on top of it. */
+export default function AppLayout() {
+  const t = useTheme();
+  return (
+    <Stack
+      screenOptions={{
+        headerTintColor: t.colors.text,
+        headerStyle: { backgroundColor: t.colors.surface },
+        headerTitleStyle: { fontWeight: '800' },
+        headerBackButtonDisplayMode: 'minimal',
+        contentStyle: { backgroundColor: t.colors.background },
+      }}>
+      <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
+      <Stack.Screen name="crop/[id]" options={{ title: 'Crop details' }} />
+      <Stack.Screen name="thread/[id]" options={{ title: 'Discussion' }} />
+      <Stack.Screen name="listing/new" options={{ title: 'Publish listing' }} />
+      <Stack.Screen name="question/new" options={{ title: 'Ask farmers' }} />
+    </Stack>
+  );
+}

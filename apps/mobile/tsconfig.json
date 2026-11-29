@@ -16,6 +16,5 @@
     "**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
-  ],
-  "exclude": ["src/components", "src/constants", "src/hooks"]
+  ]
 }
