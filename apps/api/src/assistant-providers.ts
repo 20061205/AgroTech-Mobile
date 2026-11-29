@@ -1,4 +1,5 @@
 import { tavily, type TavilyClient } from '@tavily/core';
+import { assistantText, type AssistantLanguage } from './assistant-language.js';
 
 export type AssistantSource = { title: string; url?: string | null; observedAt?: string | null };
 export type ProviderAnswer = { answer: string; sources: AssistantSource[] };
@@ -17,7 +18,7 @@ export class OpenWeatherProvider {
 
   get configured() { return Boolean(this.apiKey); }
 
-  async forecast(location: string): Promise<ProviderAnswer | null> {
+  async forecast(location: string, language: AssistantLanguage = 'en'): Promise<ProviderAnswer | null> {
     if (!this.apiKey) return null;
     const geocode = new URL('https://api.openweathermap.org/geo/1.0/direct');
     const geocodeLocation = location.includes(',') ? location : `${location},LK`;
@@ -44,8 +45,16 @@ export class OpenWeatherProvider {
     const rain = Math.max(...values.map(row => row.rainProbability == null ? 0 : row.rainProbability));
     const placeName = [place.name, place.state, place.country].filter(value => typeof value === 'string').join(', ');
     const observedAt = values[0].timestamp;
+    const name = placeName || location;
+    const low = Math.min(...temperatures).toFixed(1);
+    const high = Math.max(...temperatures).toFixed(1);
+    const probability = Math.round(rain * 100);
     return {
-      answer: `${placeName || location}: the next 24 hours are forecast between ${Math.min(...temperatures).toFixed(1)}°C and ${Math.max(...temperatures).toFixed(1)}°C, with peak precipitation probability of ${Math.round(rain * 100)}%. Forecasts can change; check again before field work.`,
+      answer: assistantText(language,
+        `${name}: the next 24 hours are forecast between ${low}°C and ${high}°C, with peak precipitation probability of ${probability}%. Forecasts can change; check again before field work.`,
+        `${name}: ඉදිරි පැය 24 තුළ උෂ්ණත්වය ${low}°C සහ ${high}°C අතර වනු ඇතැයි අපේක්ෂා කෙරේ. වැසි ඇතිවීමේ උපරිම සම්භාවිතාව ${probability}% කි. වගා කටයුතු කිරීමට පෙර අනාවැකිය නැවත පරීක්ෂා කරන්න.`,
+        `${name}: அடுத்த 24 மணி நேரத்தில் வெப்பநிலை ${low}°C முதல் ${high}°C வரை இருக்கும் என எதிர்பார்க்கப்படுகிறது. மழைக்கான அதிகபட்ச வாய்ப்பு ${probability}%. களப்பணிக்கு முன் முன்னறிவிப்பை மீண்டும் சரிபாருங்கள்.`,
+      ),
       sources: [{ title: 'OpenWeather 5 day / 3 hour forecast', url: 'https://openweathermap.org/forecast5', observedAt }],
     };
   }
@@ -110,7 +119,7 @@ export class TavilySearchProvider {
 
   get configured() { return Boolean(this.apiKey && this.client); }
 
-  async search(query: string, context: AssistantSearchContext = 'GENERAL'): Promise<ProviderAnswer | null> {
+  async search(query: string, context: AssistantSearchContext = 'GENERAL', language: AssistantLanguage = 'en'): Promise<ProviderAnswer | null> {
     if (!this.client || !this.apiKey) return null;
     const isMarketSearch = context === 'AGRICULTURE_MARKET';
     const payload = await this.client.search(query, {
@@ -147,7 +156,7 @@ export class TavilySearchProvider {
       ? 'These external results are unreviewed. Confirm the observation date, market, unit, and whether each price is wholesale or retail.'
       : 'These external results have not been agronomically reviewed. Verify dates, units, and recommendations before acting.';
     return {
-      answer: `${heading}\n${results.map(item => `- ${item.title}${item.content ? `: ${item.content}` : ''}`).join('\n')}\n${warning}`,
+      answer: `${assistantText(language, heading, 'අභ්‍යන්තර දත්ත නොමැත. අදාළ බාහිර මූලාශ්‍ර:', 'உள்ளகத் தகவல் கிடைக்கவில்லை. தொடர்புடைய வெளிப்புற ஆதாரங்கள்:')}\n${results.map(item => `- ${item.title}${item.content ? `: ${item.content}` : ''}`).join('\n')}\n${assistantText(language, warning, 'මෙම බාහිර ප්‍රතිඵල සමාලෝචනය කර නැත. භාවිතයට පෙර දින, ඒකක සහ තොරතුරු තහවුරු කරන්න.', 'இந்த வெளிப்புற முடிவுகள் மதிப்பாய்வு செய்யப்படவில்லை. பயன்படுத்தும் முன் தேதிகள், அலகுகள் மற்றும் தகவல்களைச் சரிபாருங்கள்.')}`,
       sources: results.map(item => ({ title: item.title, url: item.url, observedAt: item.observedAt })),
     };
   }

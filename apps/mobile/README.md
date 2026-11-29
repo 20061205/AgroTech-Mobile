@@ -50,3 +50,9 @@ npm run lint
 ```
 
 See [RUNNING.md](../../RUNNING.md) for complete backend, physical-device, provider, and troubleshooting instructions.
+
+## App language
+
+Choose **English**, **සිංහල**, or **தமிழ்** from the language picker near the top of the dashboard. The selection takes effect immediately, works offline, and is saved on the device. English is the default.
+
+The assistant uses the selected language for built-in replies. Deploy the matching API update before using the Sinhala or Tamil assistant. Crop records, reviewed guides, listings, community posts, model labels, and excerpts from external sources appear in their original language. For Sinhala or Tamil weather questions, enter the town or district in the separate location field.

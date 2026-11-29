@@ -1,3 +1,6 @@
+import { useLanguage } from '../../i18n/LanguageProvider';
+import type { MessageKey } from '../../i18n/messages';
+import type { Language } from '../../i18n/locale';
 import { gql } from '@apollo/client';
 import { useMutation, useQuery } from '@apollo/client/react';
 import * as Clipboard from 'expo-clipboard';
@@ -22,9 +25,9 @@ type Source = { title: string; url?: string | null; observedAt?: string | null }
 type Message = { id: string; question: string; answer: string; sources: Source[]; usedSearchFallback: boolean; createdAt: string };
 type Crop = { id: string; name: string; cropKey: string };
 type DiagnosisPayload = { status: 'CLASSIFIED' | 'NON_PLANT'; crop: string | null; disease: string | null; cropConfidence: number; diseaseConfidence: number | null; jointConfidence: number; modelBundleId: string };
-type Pending = { intent: Intent; question: string; cropId: string | null; location: string | null; diagnosis: DiagnosisPayload | null; clientMutationId: string };
+type Pending = { language?: Language; intent: Intent; question: string; cropId: string | null; location: string | null; diagnosis: DiagnosisPayload | null; clientMutationId: string };
 
-const choices: { label: string; value: Intent }[] = [
+const choices: { label: MessageKey; value: Intent }[] = [
   { label: 'Crop guide', value: 'CROP_GUIDE' }, { label: 'Market price', value: 'MARKET_PRICE' },
   { label: 'Weather', value: 'WEATHER' }, { label: 'Leaf disease', value: 'DISEASE' }, { label: 'App help', value: 'APP_HELP' },
 ];
@@ -41,6 +44,8 @@ function weatherLocationFromQuestion(value: string) {
 }
 
 export function AssistantScreen() {
+  const { t, language } = useLanguage();
+
   const [intent, setIntent] = useState<Intent>('CROP_GUIDE');
   const [cropId, setCropId] = useState<string | null>(null);
   const [location, setLocation] = useState('');
@@ -73,7 +78,7 @@ export function AssistantScreen() {
   async function selectImage(camera: boolean) {
     setError(''); setDiagnosis(null); setPending(null);
     const permission = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) return setError(camera ? 'Camera permission was not granted.' : 'Photo-library permission was not granted.');
+    if (!permission.granted) return setError(camera ? t('Camera permission was not granted.') : t('Photo-library permission was not granted.'));
     const result = camera
       ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 })
       : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
@@ -81,8 +86,8 @@ export function AssistantScreen() {
   }
 
   async function analyzeLeaf() {
-    if (!imageUri) return setError('Choose a leaf photo first.');
-    if (Constants.appOwnership === 'expo') return setError('Leaf diagnosis needs the AgroTech Android development build; Expo Go does not include ONNX Runtime.');
+    if (!imageUri) return setError(t('Choose a leaf photo first.'));
+    if (Constants.appOwnership === 'expo') return setError(t('Leaf diagnosis needs the AgroTech Android development build; Expo Go does not include ONNX Runtime.'));
     setScanBusy(true); setError(''); setDiagnosis(null); setPending(null);
     try {
       const [{ metadata }, { decodeRgb }, { plantInference }] = await Promise.all([
@@ -93,7 +98,7 @@ export function AssistantScreen() {
       setDiagnosis(result);
       setCropId(diagnosisCropId(result));
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : 'The leaf could not be analyzed.');
+      setError(language === 'en' && problem instanceof Error ? problem.message : t('The leaf could not be analyzed.'));
     } finally { setScanBusy(false); }
   }
 
@@ -104,6 +109,7 @@ export function AssistantScreen() {
       jointConfidence: diagnosis.jointConfidence, modelBundleId: MODEL_BUNDLE_ID,
     } : null;
     return {
+      ...(language !== 'en' ? { language } : {}),
       intent, question: question.trim(), cropId: ['CROP_GUIDE', 'MARKET_PRICE'].includes(intent) ? cropId : intent === 'DISEASE' && diagnosis ? diagnosisCropId(diagnosis) : null,
       location: intent === 'WEATHER' ? location.trim() || weatherLocationFromQuestion(question) : null, diagnosis: intent === 'DISEASE' ? diagnosisPayload : null,
       clientMutationId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -112,16 +118,16 @@ export function AssistantScreen() {
 
   async function submit(retry?: Pending) {
     const next = retry || request();
-    if (!next.question) return setError('Enter a question.');
-    if (['CROP_GUIDE', 'MARKET_PRICE'].includes(next.intent) && !next.cropId) return setError('Select a crop first.');
-    if (next.intent === 'WEATHER' && !next.location) return setError('Enter a town or district, or include it in your question.');
-    if (next.intent === 'DISEASE' && !next.diagnosis) return setError('Choose and analyze a leaf photo first.');
+    if (!next.question) return setError(t('Enter a question.'));
+    if (['CROP_GUIDE', 'MARKET_PRICE'].includes(next.intent) && !next.cropId) return setError(t('Select a crop first.'));
+    if (next.intent === 'WEATHER' && !next.location) return setError(t('Enter a town or district, or include it in your question.'));
+    if (next.intent === 'DISEASE' && !next.diagnosis) return setError(t('Choose and analyze a leaf photo first.'));
     setError(''); setPending(next);
     try {
       await send({ variables: { input: next } });
       setQuestion(''); setPending(null);
-      try { await history.refetch(); } catch { setError('The answer was saved, but history could not be refreshed. Reopen this screen to see it.'); }
-    } catch { setError('Could not send your question. Check your connection and try again.'); }
+      try { await history.refetch(); } catch { setError(t('The answer was saved, but history could not be refreshed. Reopen this screen to see it.')); }
+    } catch { setError(t('Could not send your question. Check your connection and try again.')); }
   }
 
   async function deleteMessage(id: string) {
@@ -131,30 +137,30 @@ export function AssistantScreen() {
       if (!result.data?.deleteAssistantMessage) throw new Error('Message was not found');
       await history.refetch();
     } catch {
-      setError('Could not delete the message. Check your connection and try again.');
+      setError(t('Could not delete the message. Check your connection and try again.'));
     } finally {
       setDeletingId(null);
     }
   }
 
   function confirmDelete(message: Message) {
-    Alert.alert('Delete this message?', 'This removes the question and answer from your assistant history. This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { void deleteMessage(message.id); } },
+    Alert.alert(t('Delete this message?'), t('This removes the question and answer from your assistant history. This cannot be undone.'), [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Delete'), style: 'destructive', onPress: () => { void deleteMessage(message.id); } },
     ]);
   }
 
   function confirmClearHistory() {
-    Alert.alert('Clear all chats?', 'Every assistant question and answer in your account will be permanently deleted.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Clear all', style: 'destructive', onPress: () => {
+    Alert.alert(t('Clear all chats?'), t('Every assistant question and answer in your account will be permanently deleted.'), [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Clear all'), style: 'destructive', onPress: () => {
         void (async () => {
           setError('');
           try {
             await clearHistory();
             await history.refetch();
           } catch {
-            setError('Could not clear your chats. Check your connection and try again.');
+            setError(t('Could not clear your chats. Check your connection and try again.'));
           }
         })();
       } },
@@ -162,29 +168,33 @@ export function AssistantScreen() {
   }
 
   return <SafeAreaView style={styles.screen}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-    <Pressable accessibilityRole="button" onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
-    <View style={styles.hero}><Text style={styles.eyebrow}>AGROTECH ASSISTANT</Text><Text style={styles.title}>Field information, with sources.</Text><Text style={styles.heroText}>MongoDB guides and prices are checked first. Weather comes from OpenWeather, leaf diagnosis runs privately on your phone, and Tavily search is used only when a primary source has no answer.</Text></View>
+    <Pressable accessibilityRole="button" onPress={() => router.back()}><Text style={styles.back}>{t("‹ Back")}</Text></Pressable>
+    <View style={styles.hero}><Text style={styles.eyebrow}>{t("AGROTECH ASSISTANT")}</Text><Text style={styles.title}>{t("Field information, with sources.")}</Text><Text style={styles.heroText}>{t("MongoDB guides and prices are checked first. Weather comes from OpenWeather, leaf diagnosis runs privately on your phone, and Tavily search is used only when a primary source has no answer.")}</Text></View>
     {account.loading && <ActivityIndicator color="#195e46" />}
-    {account.error && <Text style={styles.error}>Could not check your account. Check your connection and reopen this screen.</Text>}
-    {!account.loading && !account.error && !loggedIn && <Text style={styles.note}>Sign in from the Account tab to use your private assistant history.</Text>}
+    {account.error && <Text style={styles.error}>{t("Could not check your account. Check your connection and reopen this screen.")}</Text>}
+    {!account.loading && !account.error && !loggedIn && <Text style={styles.note}>{t("Sign in from the Account tab to use your private assistant history.")}</Text>}
     {loggedIn && <>
-      <Text style={styles.heading}>Choose a topic</Text><View style={styles.row}>{choices.map(choice => <Pressable key={choice.value} onPress={() => changeIntent(choice.value)} style={[styles.chip, intent === choice.value && styles.selected]} accessibilityRole="button"><Text style={intent === choice.value ? styles.selectedText : styles.chipText}>{choice.label}</Text></Pressable>)}</View>
+      <Text style={styles.heading}>{t("Choose a topic")}</Text><View style={styles.row}>{choices.map(choice => <Pressable key={choice.value} onPress={() => changeIntent(choice.value)} style={[styles.chip, intent === choice.value && styles.selected]} accessibilityRole="button"><Text style={intent === choice.value ? styles.selectedText : styles.chipText}>{t(choice.label)}</Text></Pressable>)}</View>
       {['CROP_GUIDE', 'MARKET_PRICE'].includes(intent) && <CropPicker crops={crops} cropId={cropId} select={value => { setCropId(value); setPending(null); }} />}
-      {intent === 'WEATHER' && <TextInput style={styles.singleInput} maxLength={120} placeholder="Optional if your question includes a place" accessibilityLabel="Weather location" value={location} onChangeText={value => { setLocation(value); setPending(null); }} />}
-      {intent === 'DISEASE' && <View style={styles.scanCard}><Text style={styles.heading}>Analyze a leaf on this device</Text><Text style={styles.note}>The photo stays on your phone. Only labels and model confidence are sent after you ask the assistant.</Text><View style={styles.row}><SmallButton label="Take photo" onPress={() => selectImage(true)} /><SmallButton label="Choose photo" onPress={() => selectImage(false)} /></View>{imageUri && <Image source={{ uri: imageUri }} style={styles.preview} />}{imageUri && <Pressable style={styles.button} onPress={analyzeLeaf} disabled={scanBusy}><Text style={styles.buttonText}>{scanBusy ? 'Analyzing…' : 'Analyze leaf'}</Text></Pressable>}{diagnosis && <Text style={styles.diagnosis}>{diagnosis.status === 'NON_PLANT' ? 'No supported plant detected.' : `${diagnosis.crop} / ${diagnosis.disease} · ${(diagnosis.jointConfidence * 100).toFixed(1)}% joint model confidence`}</Text>}</View>}
-      <TextInput style={styles.input} multiline maxLength={1000} placeholder="Write your question" accessibilityLabel="Your question" value={question} onChangeText={value => { setQuestion(value); setPending(null); }} />
+      {intent === 'WEATHER' && <TextInput style={styles.singleInput} maxLength={120} placeholder={t('Town or district')} accessibilityLabel={t("Weather location")} value={location} onChangeText={value => { setLocation(value); setPending(null); }} />}
+      {intent === 'DISEASE' && <View style={styles.scanCard}><Text style={styles.heading}>{t("Analyze a leaf on this device")}</Text><Text style={styles.note}>{t("The photo stays on your phone. Only labels and model confidence are sent after you ask the assistant.")}</Text><View style={styles.row}><SmallButton label={t("Take photo")} onPress={() => selectImage(true)} /><SmallButton label={t("Choose photo")} onPress={() => selectImage(false)} /></View>{imageUri && <Image source={{ uri: imageUri }} style={styles.preview} />}{imageUri && <Pressable style={styles.button} onPress={analyzeLeaf} disabled={scanBusy}><Text style={styles.buttonText}>{scanBusy ? t('Analyzing…') : t('Analyze leaf')}</Text></Pressable>}{diagnosis && <Text style={styles.diagnosis}>{diagnosis.status === 'NON_PLANT' ? t('No supported plant detected.') : t('{crop} / {disease} · {confidence}% joint model confidence', { crop: diagnosis.crop ?? '', disease: diagnosis.disease ?? '', confidence: (diagnosis.jointConfidence * 100).toFixed(1) })}</Text>}</View>}
+      <TextInput style={styles.input} multiline maxLength={1000} placeholder={t("Write your question")} accessibilityLabel={t("Your question")} value={question} onChangeText={value => { setQuestion(value); setPending(null); }} />
       {!!error && <Text style={styles.error}>{error}</Text>}
-      <Pressable style={styles.button} disabled={sendState.loading || scanBusy} onPress={() => submit(pending || undefined)} accessibilityRole="button"><Text style={styles.buttonText}>{sendState.loading ? 'Sending…' : pending ? 'Retry question' : 'Ask assistant'}</Text></Pressable>
-      <View style={styles.historyHeader}><Text style={styles.heading}>Your conversation</Text>{Boolean(history.data?.assistantHistory.length) && <Pressable accessibilityRole="button" accessibilityLabel="Clear all assistant chats" disabled={clearState.loading || Boolean(deletingId)} onPress={confirmClearHistory} style={styles.clearButton}><Text style={styles.deleteText}>{clearState.loading ? 'Clearing...' : 'Clear all'}</Text></Pressable>}</View>{history.loading && <ActivityIndicator color="#195e46" />}{history.error && <Text style={styles.error}>History could not be loaded.</Text>}{history.data?.assistantHistory.map(message => <MessageCard key={message.id} message={message} deleting={deletingId === message.id} onDelete={() => confirmDelete(message)} />)}
+      <Pressable style={styles.button} disabled={sendState.loading || scanBusy} onPress={() => submit(pending || undefined)} accessibilityRole="button"><Text style={styles.buttonText}>{sendState.loading ? t('Sending…') : pending ? t('Retry question') : t('Ask assistant')}</Text></Pressable>
+      <View style={styles.historyHeader}><Text style={styles.heading}>{t("Your conversation")}</Text>{Boolean(history.data?.assistantHistory.length) && <Pressable accessibilityRole="button" accessibilityLabel={t("Clear all assistant chats")} disabled={clearState.loading || Boolean(deletingId)} onPress={confirmClearHistory} style={styles.clearButton}><Text style={styles.deleteText}>{clearState.loading ? t('Clearing...') : t('Clear all')}</Text></Pressable>}</View>{history.loading && <ActivityIndicator color="#195e46" />}{history.error && <Text style={styles.error}>{t("History could not be loaded.")}</Text>}{history.data?.assistantHistory.map(message => <MessageCard key={message.id} message={message} deleting={deletingId === message.id} onDelete={() => confirmDelete(message)} />)}
     </>}
   </ScrollView></SafeAreaView>;
 }
 
 function CropPicker({ crops, cropId, select }: { crops: ReturnType<typeof useQuery<{ crops: Crop[] }>>; cropId: string | null; select: (id: string) => void }) {
-  return <><Text style={styles.heading}>Select a crop</Text>{crops.loading && <ActivityIndicator color="#195e46" />}{crops.error && <Text style={styles.error}>Crop list unavailable.</Text>}<View style={styles.row}>{crops.data?.crops.map(crop => <Pressable key={crop.id} onPress={() => select(crop.id)} style={[styles.chip, crop.id === cropId && styles.selected]} accessibilityRole="button"><Text style={crop.id === cropId ? styles.selectedText : styles.chipText}>{crop.name}</Text></Pressable>)}</View>{!crops.loading && !crops.error && !crops.data?.crops.length && <Text style={styles.note}>No crops are available yet.</Text>}</>;
+  const { t } = useLanguage();
+
+  return <><Text style={styles.heading}>{t("Select a crop")}</Text>{crops.loading && <ActivityIndicator color="#195e46" />}{crops.error && <Text style={styles.error}>{t("Crop list unavailable.")}</Text>}<View style={styles.row}>{crops.data?.crops.map(crop => <Pressable key={crop.id} onPress={() => select(crop.id)} style={[styles.chip, crop.id === cropId && styles.selected]} accessibilityRole="button"><Text style={crop.id === cropId ? styles.selectedText : styles.chipText}>{crop.name}</Text></Pressable>)}</View>{!crops.loading && !crops.error && !crops.data?.crops.length && <Text style={styles.note}>{t("No crops are available yet.")}</Text>}</>;
 }
 
 function MessageCard({ message, deleting, onDelete }: { message: Message; deleting: boolean; onDelete: () => void }) {
+  const { t } = useLanguage();
+
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   async function copyAnswer() {
     try {
@@ -194,8 +204,8 @@ function MessageCard({ message, deleting, onDelete }: { message: Message; deleti
       setCopyStatus('error');
     }
   }
-  const copyLabel = copyStatus === 'copied' ? 'Copied' : copyStatus === 'error' ? 'Copy failed' : 'Copy answer';
-  return <View style={styles.conversation}><Text style={styles.question}>{message.question}</Text><Text style={styles.answer}>{message.answer}</Text><View style={styles.messageActions}><Pressable accessibilityRole="button" accessibilityLabel="Copy assistant answer" onPress={copyAnswer} style={styles.copyButton}><Text style={styles.copyText}>{copyLabel}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Delete assistant message" disabled={deleting} onPress={onDelete} style={styles.deleteButton}><Text style={styles.deleteText}>{deleting ? 'Deleting...' : 'Delete'}</Text></Pressable></View>{message.usedSearchFallback && <Text style={styles.fallback}>External Tavily search fallback · not reviewed</Text>}{message.sources.map((source, index) => <Pressable key={`${message.id}-${index}`} disabled={!source.url} onPress={() => source.url && Linking.openURL(source.url)}><Text style={styles.source}>Source: {source.title}{source.observedAt ? ` · ${source.observedAt.slice(0, 10)}` : ''}{source.url ? ' ↗' : ''}</Text></Pressable>)}</View>;
+  const copyLabel = copyStatus === 'copied' ? t('Copied') : copyStatus === 'error' ? t('Copy failed') : t('Copy answer');
+  return <View style={styles.conversation}><Text style={styles.question}>{message.question}</Text><Text style={styles.answer}>{message.answer}</Text><View style={styles.messageActions}><Pressable accessibilityRole="button" accessibilityLabel={t("Copy assistant answer")} onPress={copyAnswer} style={styles.copyButton}><Text style={styles.copyText}>{copyLabel}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={t("Delete assistant message")} disabled={deleting} onPress={onDelete} style={styles.deleteButton}><Text style={styles.deleteText}>{deleting ? t('Deleting...') : t('Delete')}</Text></Pressable></View>{message.usedSearchFallback && <Text style={styles.fallback}>{t("External Tavily search fallback · not reviewed")}</Text>}{message.sources.map((source, index) => <Pressable key={`${message.id}-${index}`} disabled={!source.url} onPress={() => source.url && Linking.openURL(source.url)}><Text style={styles.source}>{t("Source:")} {source.title}{source.observedAt ? ` · ${source.observedAt.slice(0, 10)}` : ''}{source.url ? ' ↗' : ''}</Text></Pressable>)}</View>;
 }
 
 function SmallButton({ label, onPress }: { label: string; onPress: () => void }) { return <Pressable style={styles.smallButton} onPress={onPress}><Text style={styles.chipText}>{label}</Text></Pressable>; }

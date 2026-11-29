@@ -39,7 +39,8 @@ export function createAppSchema(database: Db, jwtSecret: string, cropDatabase: D
       type AssistantSource { title: String!, url: String, observedAt: String }
       type AssistantMessage { id: ID!, question: String!, intent: AssistantIntent!, answer: String!, sources: [AssistantSource!]!, usedSearchFallback: Boolean!, source: String @deprecated(reason: "Use sources"), observedAt: String @deprecated(reason: "Use sources"), createdAt: String! }
       input DiagnosisInput { status: DiagnosisStatus!, crop: String, disease: String, cropConfidence: Float!, diseaseConfidence: Float, jointConfidence: Float!, modelBundleId: String! }
-      input AssistantMessageInput { intent: AssistantIntent!, question: String!, cropId: ID, location: String, diagnosis: DiagnosisInput, clientMutationId: String! }
+      enum AssistantLanguage { en si ta }
+      input AssistantMessageInput { intent: AssistantIntent!, question: String!, cropId: ID, location: String, diagnosis: DiagnosisInput, clientMutationId: String!, language: AssistantLanguage }
       type User { id: ID!, username: String!, name: String, email: String!, roles: [UserRole!]! }
       type AuthPayload { token: String!, user: User! }
       type Product { id: ID!, farmerId: ID, title: String!, description: String!, cropType: String!, pricePerKg: Float!, availableQuantityKg: Float!, totalQuantityKg: Float!, unit: String!, images: [String!]!, address: String, createdAt: String, updatedAt: String }

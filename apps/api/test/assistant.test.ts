@@ -23,6 +23,32 @@ const providers = (options: {
 
 const cropDb = { collection: () => ({ findOne: async () => crop }) } as unknown as Db;
 
+test('assistant help follows the selected language and defaults to English', async () => {
+  const help = { ...input, intent: 'APP_HELP' as const };
+  const db = {} as Db;
+  assert.match((await answerAssistant(db, cropDb, providers(), help)).answer, /Use Home/);
+  assert.match((await answerAssistant(db, cropDb, providers(), { ...help, language: 'si' })).answer, /මුල් පිටුව/);
+  assert.match((await answerAssistant(db, cropDb, providers(), { ...help, language: 'ta' })).answer, /பயிர்களை அறிய/);
+});
+
+test('assistant passes the selected language to providers', async () => {
+  const localized = providers({
+    forecast: async (_, language) => {
+      assert.equal(language, 'ta');
+      return null;
+    },
+    search: async (_, context, language) => {
+      assert.equal(context, 'GENERAL');
+      assert.equal(language, 'ta');
+      return null;
+    },
+  });
+  const result = await answerAssistant({} as Db, cropDb, localized, {
+    ...input, intent: 'WEATHER', location: 'Colombo', language: 'ta',
+  });
+  assert.match(result.answer, /வானிலை முன்னறிவிப்பு கிடைக்கவில்லை/);
+});
+
 test('crop guide comes from MongoDB with reviewed source metadata', async () => {
   let filter: Record<string, unknown> | undefined;
   const db = { collection: () => ({ findOne: async (query: Record<string, unknown>) => {
