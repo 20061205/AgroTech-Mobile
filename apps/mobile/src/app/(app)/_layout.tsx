@@ -21,6 +21,19 @@ export default function AppLayout() {
       <Stack.Screen name="crop/[id]" options={{ title: 'Crop details' }} />
       <Stack.Screen name="thread/[id]" options={{ title: 'Discussion' }} />
       <Stack.Screen name="listing/new" options={{ title: 'Publish listing' }} />
+      {/* Native bottom sheet: drag the grabber (or press back on Android) to close. */}
+      <Stack.Screen
+        name="listing/[id]"
+        options={{
+          presentation: 'formSheet',
+          headerShown: false,
+          sheetGrabberVisible: true,
+          sheetAllowedDetents: [0.75, 1],
+          sheetCornerRadius: 24,
+          sheetExpandsWhenScrolledToEdge: true,
+          contentStyle: { backgroundColor: t.colors.background },
+        }}
+      />
       <Stack.Screen name="question/new" options={{ title: 'Ask farmers' }} />
     </Stack>
   );

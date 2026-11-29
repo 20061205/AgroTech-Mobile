@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { createStyles } from '@/theme';
+import { createStyles, useTheme } from '@/theme';
 
 type Props = {
   children: ReactNode;
@@ -10,17 +10,26 @@ type Props = {
   safeTop?: boolean;
   /** Wrap in KeyboardAvoidingView for screens with text inputs. */
   keyboard?: boolean;
+  /** Enables pull-to-refresh. */
+  onRefresh?: () => void;
+  refreshing?: boolean;
 };
 
 /** Scrollable, themed screen container with consistent padding. */
-export function Screen({ children, safeTop, keyboard }: Props) {
+export function Screen({ children, safeTop, keyboard, onRefresh, refreshing = false }: Props) {
   const s = useStyles();
+  const t = useTheme();
   const insets = useSafeAreaInsets();
   const content = (
     <ScrollView
       style={s.scroll}
       contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 40 }, safeTop && { paddingTop: insets.top + 20 }]}
-      keyboardShouldPersistTaps="handled">
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        onRefresh ? (
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={t.colors.primary} colors={[t.colors.primary]} />
+        ) : undefined
+      }>
       {children}
     </ScrollView>
   );

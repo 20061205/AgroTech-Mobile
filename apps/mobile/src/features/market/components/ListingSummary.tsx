@@ -1,6 +1,7 @@
 import { View } from 'react-native';
 
 import { AppText, Card } from '@/components/ui';
+import { formatMoney, formatQuantity } from '@/lib/format';
 import { createStyles } from '@/theme';
 
 import type { Listing } from '../types';
@@ -15,10 +16,10 @@ export function ListingSummary({ listing, onPress }: { listing: Listing; onPress
           <AppText variant="tag">{listing.cropType}</AppText>
           <AppText variant="label" numberOfLines={1}>{listing.title}</AppText>
           <AppText variant="caption" numberOfLines={1}>
-            {listing.availableQuantityKg} {listing.unit} available{listing.address ? ' · ' + listing.address : ''}
+            {formatQuantity(listing.availableQuantityKg)} {listing.unit} available{listing.address ? ' · ' + listing.address : ''}
           </AppText>
         </View>
-        <AppText variant="price">LKR {listing.pricePerKg}/{listing.unit}</AppText>
+        <AppText variant="price">{formatMoney(listing.pricePerKg)}/{listing.unit}</AppText>
       </View>
     </Card>
   );

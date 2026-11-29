@@ -1,53 +1,31 @@
-import { useMutation, useQuery } from '@apollo/client/react';
+import { useQuery } from '@apollo/client/react';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert } from 'react-native';
 
-import { Button, EmptyState, ErrorState, InlineMessage, LoadingState, Screen, SectionHeader } from '@/components/ui';
-import { errorMessage } from '@/lib/errors';
-import { requestId } from '@/lib/request-id';
+import { Button, EmptyState, ErrorState, LoadingState, Screen, SectionHeader } from '@/components/ui';
+import { useSession } from '@/features/auth/session';
 
 import { ListingCard } from '../components/ListingCard';
 import { PriceCard } from '../components/PriceCard';
-import { LISTINGS, MARKET, PLACE_ORDER } from '../operations';
-import type { Listing } from '../types';
-
-type Message = { text: string; tone: 'success' | 'error' };
+import { LISTINGS, MARKET } from '../operations';
 
 export function MarketScreen() {
+  const { user } = useSession();
   const prices = useQuery(MARKET);
-  const listings = useQuery(LISTINGS);
-  const [placeOrder] = useMutation(PLACE_ORDER);
-  const [orderingId, setOrderingId] = useState<string | null>(null);
-  const [message, setMessage] = useState<Message | null>(null);
+  const listings = useQuery(LISTINGS, { fetchPolicy: 'cache-and-network' });
+  const [refreshing, setRefreshing] = useState(false);
 
-  async function order(item: Listing) {
-    setOrderingId(item.id);
-    try {
-      await placeOrder({ variables: { input: { listingId: item.id, quantityKg: 1, clientMutationId: requestId() } } });
-      await listings.refetch();
-      setMessage({ text: 'Order placed. The farmer can now accept it.', tone: 'success' });
-    } catch (e) {
-      setMessage({ text: errorMessage(e, 'Could not place order.'), tone: 'error' });
-    } finally {
-      setOrderingId(null);
-    }
-  }
-
-  function confirmOrder(item: Listing) {
-    Alert.alert('Place order', 'Reserve 1 ' + item.unit + ' of ' + item.title + ' for LKR ' + item.pricePerKg + '?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Confirm', onPress: () => void order(item) },
-    ]);
+  async function refresh() {
+    setRefreshing(true);
+    await Promise.allSettled([prices.refetch(), listings.refetch()]);
+    setRefreshing(false);
   }
 
   const priceList = prices.data?.marketPrices ?? [];
   const listingList = listings.data?.listings ?? [];
 
   return (
-    <Screen>
-      {message && <InlineMessage text={message.text} tone={message.tone} onDismiss={() => setMessage(null)} />}
-
+    <Screen onRefresh={() => void refresh()} refreshing={refreshing}>
       <SectionHeader
         first
         title="Market prices"
@@ -58,12 +36,17 @@ export function MarketScreen() {
       {priceList.map(price => <PriceCard key={price.id} price={price} />)}
       {!prices.loading && !prices.error && !priceList.length && <EmptyState text="No authorized market observations are available yet." />}
 
-      <SectionHeader title="Harvest listings" />
+      <SectionHeader title="Harvest listings" subtitle="Tap a listing to see details and place an order." />
       <Button label="Publish harvest listing" icon="add" onPress={() => router.push('/listing/new')} />
-      {listings.loading && <LoadingState />}
+      {listings.loading && !listingList.length && <LoadingState />}
       {listings.error && <ErrorState text="Harvest listings could not be loaded." onRetry={() => void listings.refetch()} />}
       {listingList.map(item => (
-        <ListingCard key={item.id} listing={item} ordering={orderingId === item.id} onOrder={() => confirmOrder(item)} />
+        <ListingCard
+          key={item.id}
+          listing={item}
+          isOwn={!!user && item.farmerId === user.id}
+          onPress={() => router.push({ pathname: '/listing/[id]', params: { id: item.id } })}
+        />
       ))}
       {!listings.loading && !listings.error && !listingList.length && <EmptyState text="No harvest listings yet." />}
     </Screen>

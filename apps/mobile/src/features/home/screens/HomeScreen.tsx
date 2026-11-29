@@ -85,7 +85,7 @@ export function HomeScreen() {
         empty={!listings.data?.listings.length}
         emptyText="No harvest listings yet.">
         {listings.data?.listings.slice(0, PREVIEW_COUNT).map(listing => (
-          <ListingSummary key={listing.id} listing={listing} onPress={() => router.push('/market')} />
+          <ListingSummary key={listing.id} listing={listing} onPress={() => router.push({ pathname: '/listing/[id]', params: { id: listing.id } })} />
         ))}
       </PreviewSection>
 

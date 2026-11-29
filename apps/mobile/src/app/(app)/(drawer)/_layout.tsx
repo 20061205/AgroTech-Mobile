@@ -8,6 +8,7 @@ const screens: { name: string; title: string; icon: IconName }[] = [
   { name: 'index', title: 'Home', icon: 'home' },
   { name: 'crops', title: 'Crop Library', icon: 'library' },
   { name: 'market', title: 'Market', icon: 'market' },
+  { name: 'orders', title: 'My orders', icon: 'orders' },
   { name: 'scan', title: 'Crop scan', icon: 'scan' },
   { name: 'community', title: 'Community', icon: 'community' },
   { name: 'account', title: 'Account', icon: 'account' },
