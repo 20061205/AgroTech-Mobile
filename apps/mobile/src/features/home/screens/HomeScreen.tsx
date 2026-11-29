@@ -12,20 +12,23 @@ import { ListingSummary } from '@/features/market/components/ListingSummary';
 import { PriceCard } from '@/features/market/components/PriceCard';
 import { LISTINGS, MARKET } from '@/features/market/operations';
 import { supportedScanCrops } from '@/features/plant-diagnosis/metadata';
+import { LanguagePicker } from '@/i18n/LanguagePicker';
+import { useLanguage } from '@/i18n/LanguageProvider';
 import { createStyles, useTheme } from '@/theme';
 
 const PREVIEW_COUNT = 3;
 
-function greeting(hour: number) {
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
+function greeting(hour: number, translate: ReturnType<typeof useLanguage>['t']) {
+  if (hour < 12) return translate('Good morning');
+  if (hour < 17) return translate('Good afternoon');
+  return translate('Good evening');
 }
 
 /** Dashboard: quick actions, the offline scanner, and previews of market and community activity. */
 export function HomeScreen() {
   const s = useStyles();
   const t = useTheme();
+  const { t: translate } = useLanguage();
   const { user } = useSession();
   const prices = useQuery(MARKET);
   const listings = useQuery(LISTINGS);
@@ -35,19 +38,21 @@ export function HomeScreen() {
   return (
     <Screen>
       <Hero
-        eyebrow={greeting(new Date().getHours()) + (name ? ', ' + name : '')}
-        title="What would you like to do today?"
-        body="Check a sick plant, look up a crop, follow market prices, or ask other farmers."
+        eyebrow={greeting(new Date().getHours(), translate) + (name ? ', ' + name : '')}
+        title={translate('What would you like to do today?')}
+        body={translate('Check a sick plant, look up a crop, follow market prices, or ask other farmers.')}
       />
+
+      <LanguagePicker />
 
       <View style={s.grid}>
         <View style={s.gridRow}>
-          <ActionTile label="Scan a leaf" icon="scan" onPress={() => router.push('/scan')} />
-          <ActionTile label="Crop Library" icon="library" onPress={() => router.push('/crops')} />
+          <ActionTile label={translate('Scan a leaf')} icon="scan" onPress={() => router.push('/scan')} />
+          <ActionTile label={translate('Crop Library')} icon="library" onPress={() => router.push('/crops')} />
         </View>
         <View style={s.gridRow}>
-          <ActionTile label="Market" icon="market" onPress={() => router.push('/market')} />
-          <ActionTile label="Community" icon="community" onPress={() => router.push('/community')} />
+          <ActionTile label={translate('Market')} icon="market" onPress={() => router.push('/market')} />
+          <ActionTile label={translate('Community')} icon="community" onPress={() => router.push('/community')} />
         </View>
       </View>
 
@@ -57,46 +62,46 @@ export function HomeScreen() {
             <Icon name="scan" size={24} color={t.colors.onPrimary} />
           </View>
           <View style={s.scanText}>
-            <AppText variant="subtitle">Crop health scan</AppText>
-            <AppText variant="muted">Runs on your phone. No internet needed and your photo stays on the device.</AppText>
+            <AppText variant="subtitle">{translate('Crop health scan')}</AppText>
+            <AppText variant="muted">{translate('Runs on your phone. No internet needed and your photo stays on the device.')}</AppText>
           </View>
         </View>
-        <AppText variant="caption" style={s.supported}>Supported crops: {supportedScanCrops().join(', ')}</AppText>
-        <Button label="Scan a leaf" icon="arrowRight" onPress={() => router.push('/scan')} style={s.scanButton} />
+        <AppText variant="caption" style={s.supported}>{translate('Supported crops:')} {supportedScanCrops().join(', ')}</AppText>
+        <Button label={translate('Scan a leaf')} icon="arrowRight" onPress={() => router.push('/scan')} style={s.scanButton} />
       </Card>
 
       <PreviewSection
-        title="Market prices"
+        title={translate('Market prices')}
         href="/market"
         loading={prices.loading}
         error={!!prices.error}
         onRetry={() => void prices.refetch()}
         empty={!prices.data?.marketPrices.length}
-        emptyText="No authorized market observations are available yet.">
+        emptyText={translate('No authorized market observations are available yet.')}>
         {prices.data?.marketPrices.slice(0, PREVIEW_COUNT).map(price => <PriceCard key={price.id} price={price} />)}
       </PreviewSection>
 
       <PreviewSection
-        title="Fresh harvest"
+        title={translate('Fresh harvest')}
         href="/market"
         loading={listings.loading}
         error={!!listings.error}
         onRetry={() => void listings.refetch()}
         empty={!listings.data?.listings.length}
-        emptyText="No harvest listings yet.">
+        emptyText={translate('No harvest listings yet.')}>
         {listings.data?.listings.slice(0, PREVIEW_COUNT).map(listing => (
           <ListingSummary key={listing.id} listing={listing} onPress={() => router.push({ pathname: '/listing/[id]', params: { id: listing.id } })} />
         ))}
       </PreviewSection>
 
       <PreviewSection
-        title="Community"
+        title={translate('Community')}
         href="/community"
         loading={threads.loading}
         error={!!threads.error}
         onRetry={() => void threads.refetch()}
         empty={!threads.data?.threads.length}
-        emptyText="No discussions yet. Start the first question.">
+        emptyText={translate('No discussions yet. Start the first question.')}>
         {threads.data?.threads.slice(0, PREVIEW_COUNT).map(thread => (
           <ThreadCard key={thread.id} thread={thread} onPress={() => router.push({ pathname: '/thread/[id]', params: { id: thread.id } })} />
         ))}
@@ -118,14 +123,15 @@ type PreviewSectionProps = {
 
 /** A titled preview with a "See all" link and compact loading, error and empty states. */
 function PreviewSection({ title, href, loading, error, onRetry, empty, emptyText, children }: PreviewSectionProps) {
+  const { t } = useLanguage();
   return (
     <>
       <SectionHeader
         title={title}
-        action={<LinkButton label="See all" accessibilityLabel={'See all ' + title.toLowerCase()} onPress={() => router.push(href)} />}
+        action={<LinkButton label={t('See all')} accessibilityLabel={t('See all') + ' ' + title.toLowerCase()} onPress={() => router.push(href)} />}
       />
       {loading && <LoadingState />}
-      {error && <ErrorState text={title + ' could not be loaded.'} onRetry={onRetry} />}
+      {error && <ErrorState text={t('{title} could not be loaded.', { title })} onRetry={onRetry} />}
       {!loading && !error && empty && <EmptyState text={emptyText} />}
       {children}
     </>

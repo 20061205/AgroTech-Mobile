@@ -17,13 +17,15 @@ import { LanguageProvider } from '../i18n/LanguageProvider';
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
-      <ThemePreferenceProvider>
-        <ApolloProvider client={client}>
-          <SessionProvider>
-            <RootNavigator />
-          </SessionProvider>
-        </ApolloProvider>
-      </ThemePreferenceProvider>
+      <LanguageProvider>
+        <ThemePreferenceProvider>
+          <ApolloProvider client={client}>
+            <SessionProvider>
+              <RootNavigator />
+            </SessionProvider>
+          </ApolloProvider>
+        </ThemePreferenceProvider>
+      </LanguageProvider>
     </GestureHandlerRootView>
   );
 }

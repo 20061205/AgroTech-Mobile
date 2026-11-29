@@ -2,21 +2,24 @@ import { Drawer } from 'expo-router/drawer';
 
 import { DrawerContent } from '@/components/navigation/DrawerContent';
 import { Icon, type IconName } from '@/components/navigation/Icon';
+import { useLanguage } from '@/i18n/LanguageProvider';
 import { useTheme } from '@/theme';
 
-const screens: { name: string; title: string; icon: IconName }[] = [
+const screens: { name: string; title: import('@/i18n/messages').MessageKey; icon: IconName }[] = [
   { name: 'index', title: 'Home', icon: 'home' },
   { name: 'crops', title: 'Crop Library', icon: 'library' },
   { name: 'market', title: 'Market', icon: 'market' },
   { name: 'orders', title: 'My orders', icon: 'orders' },
   { name: 'scan', title: 'Crop scan', icon: 'scan' },
   { name: 'community', title: 'Community', icon: 'community' },
+  { name: 'assistant', title: 'Assistant', icon: 'assistant' },
   { name: 'account', title: 'Account', icon: 'account' },
 ];
 
 /** Sidebar navigation between the main sections. */
 export default function DrawerLayout() {
   const t = useTheme();
+  const { t: translate } = useLanguage();
   return (
     <Drawer
       drawerContent={props => <DrawerContent {...props} />}
@@ -38,7 +41,7 @@ export default function DrawerLayout() {
           key={screen.name}
           name={screen.name}
           options={{
-            title: screen.title,
+            title: translate(screen.title),
             drawerIcon: ({ color, size }) => <Icon name={screen.icon} size={size} color={color} />,
           }}
         />

@@ -7,6 +7,7 @@ const icons = {
   market: { ios: 'storefront', android: 'storefront', web: 'storefront' },
   scan: { ios: 'camera.viewfinder', android: 'photo_camera', web: 'photo_camera' },
   community: { ios: 'bubble.left.and.bubble.right', android: 'forum', web: 'forum' },
+  assistant: { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' },
   account: { ios: 'person.crop.circle', android: 'person', web: 'person' },
   logout: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' },
   leaf: { ios: 'leaf', android: 'eco', web: 'eco' },
