@@ -12,6 +12,7 @@ import { navigationTheme, ThemePreferenceProvider, useTheme, useThemePreference 
 
 // Keep the native splash visible until the stored session has been checked.
 void SplashScreen.preventAutoHideAsync();
+import { LanguageProvider } from '../i18n/LanguageProvider';
 
 export default function RootLayout() {
   return (
