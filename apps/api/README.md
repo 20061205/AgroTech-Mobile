@@ -1,5 +1,7 @@
 # AgroTech GraphQL API
 
+The assistant offers authenticated, owner-scoped GraphQL message history and a topic-based flow for reviewed crop guides, sourced market observations, app help, and directions to the on-device scanner. Weather and unrestricted AI chat are not connected. No model provider or raw leaf image is sent to the server. The assistant does not interpret a free-text question; it answers according to the selected topic and crop. Apply normal database backups and access controls to the `assistantMessages` collection.
+
 This is an initial GraphQL migration backend. It exposes a GraphQL endpoint at `/graphql` and reads the existing `users`, `products`, `categories`, `threads`, and `posts` collections without modifying their schemas. Mobile clients communicate only with GraphQL; this service does not call the legacy FastAPI backend.
 
 ## Run locally

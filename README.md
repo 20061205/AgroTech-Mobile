@@ -1,5 +1,7 @@
 # AgroTech Mobile — project plan
 
+For local backend, mobile, emulator, and physical-phone startup instructions, see [`RUNNING.md`](RUNNING.md).
+
 Build an Android and iOS app from the existing AgroTech web project. The mobile app will call **GraphQL only** for application data and actions. Keep the existing web app and backend as references while migrating features.
 
 ## GraphQL backend
