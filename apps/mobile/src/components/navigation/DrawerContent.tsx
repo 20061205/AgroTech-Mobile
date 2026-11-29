@@ -1,6 +1,6 @@
 import { DrawerContentScrollView, DrawerItemList, type DrawerContentComponentProps } from 'expo-router/drawer';
 import { Alert, Pressable, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText, Tag } from '@/components/ui';
 import { useSession } from '@/features/auth/session';
@@ -12,7 +12,6 @@ import { Icon } from './Icon';
 export function DrawerContent(props: DrawerContentComponentProps) {
   const s = useStyles();
   const t = useTheme();
-  const insets = useSafeAreaInsets();
   const { user, signOut } = useSession();
   const { setPreference } = useThemePreference();
 
@@ -23,8 +22,10 @@ export function DrawerContent(props: DrawerContentComponentProps) {
     ]);
   }
 
+  // SafeAreaView measures the drawer itself, so the status bar and the system navigation bar
+  // (gesture handle or 3-button bar) never overlap the header or the sign-out footer.
   return (
-    <View style={s.root}>
+    <SafeAreaView style={s.root} edges={['top', 'bottom']}>
       <DrawerContentScrollView {...props} contentContainerStyle={s.scroll}>
         <View style={s.brand}>
           <View style={s.brandRow}>
@@ -58,20 +59,21 @@ export function DrawerContent(props: DrawerContentComponentProps) {
       <Pressable
         accessibilityRole="button"
         onPress={confirmSignOut}
-        style={({ pressed }) => [s.footer, { paddingBottom: insets.bottom + t.spacing.md }, pressed && s.pressed]}>
+        style={({ pressed }) => [s.footer, pressed && s.pressed]}>
         <Icon name="logout" size={22} color={t.colors.textMuted} />
         <AppText variant="label" style={s.signOut}>Sign out</AppText>
       </Pressable>
-    </View>
+    </SafeAreaView>
   );
 }
 
 const useStyles = createStyles(t => ({
   root: { flex: 1, backgroundColor: t.colors.surface },
-  scroll: { paddingTop: 0 },
+  // Override the scroll view's own inset padding: the SafeAreaView above already applies it.
+  scroll: { paddingTop: 0, paddingBottom: t.spacing.sm },
   brand: {
     paddingHorizontal: t.spacing.lg,
-    paddingTop: t.spacing.xl,
+    paddingTop: t.spacing.lg,
     paddingBottom: t.spacing.lg,
     marginBottom: t.spacing.sm,
     borderBottomWidth: 1,
@@ -104,7 +106,7 @@ const useStyles = createStyles(t => ({
     gap: t.spacing.md,
     minHeight: touchTarget,
     paddingHorizontal: t.spacing.xl,
-    paddingTop: t.spacing.md,
+    paddingVertical: t.spacing.md,
     borderTopWidth: 1,
     borderTopColor: t.colors.border,
   },
