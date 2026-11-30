@@ -1,4 +1,5 @@
 export const messages = {
+  "Disease Library": { si: "රෝග පුස්තකාලය", ta: "நோய் நூலகம்" },
   "Good morning": { si: "සුභ උදෑසනක්", ta: "காலை வணக்கம்" },
   "Good afternoon": { si: "සුභ දහවලක්", ta: "மதிய வணக்கம்" },
   "Good evening": { si: "සුභ සන්ධ්‍යාවක්", ta: "மாலை வணக்கம்" },

@@ -9,7 +9,9 @@ export function isLanguage(value: string | null): value is Language {
 }
 
 export function translate(language: Language, key: MessageKey, values: Record<string, string | number> = {}) {
-  const template = language === 'en' ? key : messages[key][language];
+  // A newly added UI key can reach a released app before every locale is updated.
+  // Keep that screen usable by falling back to its English key in that case.
+  const template = language === 'en' ? key : messages[key]?.[language] ?? key;
   return template.replace(/\{(\w+)\}/g, (token, name: string) => String(values[name] ?? token));
 }
 
