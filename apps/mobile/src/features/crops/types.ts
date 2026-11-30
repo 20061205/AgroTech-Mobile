@@ -51,3 +51,17 @@ export type FertilizerGuide = {
   reviewedAt?: string | null;
   source?: Source | null;
 };
+
+export type DiseaseGuide = {
+  id: string;
+  cropId: string;
+  diseaseKey: string;
+  title?: string | null;
+  summary?: string | null;
+  symptoms?: string | null;
+  management?: string | null;
+  imageUrl?: string | null;
+  contentStatus?: string | null;
+  reviewedAt?: string | null;
+  source?: Source | null;
+};

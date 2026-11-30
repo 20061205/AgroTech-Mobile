@@ -9,6 +9,7 @@ import { useTheme } from '@/theme';
 const screens: { name: string; title: import('@/i18n/messages').MessageKey; icon: IconName; farmerOnly?: boolean }[] = [
   { name: 'index', title: 'Home', icon: 'home' },
   { name: 'crops', title: 'Crop Library', icon: 'library' },
+  { name: 'diseases', title: 'Disease Library' as import('@/i18n/messages').MessageKey, icon: 'leaf' },
   { name: 'market', title: 'Market', icon: 'market' },
   { name: 'orders', title: 'My orders', icon: 'orders' },
   { name: 'incoming', title: 'Incoming orders', icon: 'incoming', farmerOnly: true },

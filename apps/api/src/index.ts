@@ -6,6 +6,7 @@ import { createYoga } from 'graphql-yoga';
 import jwt from 'jsonwebtoken';
 import { createAppSchema } from './schema.js';
 import { defaultAssistantProviders } from './assistant-providers.js';
+import { ensureDiseaseGuides } from './disease-seed.js';
 
 // Atlas uses DNS SRV records. Use public resolvers when the local resolver
 // rejects Node's SRV lookups.
@@ -24,6 +25,9 @@ if (cropMongo !== mongo) await cropMongo.connect();
 // Farmers' incoming-orders list (idempotent: no-op when the index already exists).
 await mongo.db().collection('orders').createIndex({ farmerId: 1, status: 1, createdAt: -1 }).catch(error => {
   console.warn('Could not create the orders index:', error instanceof Error ? error.message : error);
+});
+await ensureDiseaseGuides(mongo.db(), cropMongo.db()).catch(error => {
+  console.warn('Could not initialize disease guides:', error instanceof Error ? error.message : error);
 });
 const schema = createAppSchema(mongo.db(), jwtSecret, cropMongo.db(), defaultAssistantProviders());
 const yoga = createYoga({
