@@ -1,15 +1,25 @@
 import { Linking, View } from 'react-native';
 
 import { Icon } from '@/components/navigation/Icon';
-import { AppText, Button, Card, Tag } from '@/components/ui';
+import { AppText, Button, Card, InlineMessage, Tag } from '@/components/ui';
 import { formatMinor, formatQuantity } from '@/lib/format';
 import { createStyles, useTheme } from '@/theme';
 
 import type { Order } from '../types';
 import { ListingThumb } from './ListingThumb';
-import { OrderStatusBadge, orderStatusInfo } from './OrderStatusBadge';
+import { OrderStatusBadge, statusInfo } from './OrderStatusBadge';
 
-export function OrderCard({ order }: { order: Order }) {
+type Props = {
+  order: Order;
+  /** Cancel is offered only while the order is waiting for the farmer. */
+  onCancel?: () => void;
+  cancelling?: boolean;
+  error?: string;
+  onDismissError?: () => void;
+};
+
+/** An order the signed-in user placed as a buyer. */
+export function OrderCard({ order, onCancel, cancelling, error, onDismissError }: Props) {
   const s = useStyles();
   const t = useTheme();
   const { listing } = order;
@@ -32,7 +42,10 @@ export function OrderCard({ order }: { order: Order }) {
           </AppText>
           <AppText style={s.total}>{formatMinor(order.totalMinor, order.currency)}</AppText>
         </View>
-        <AppText variant="caption">{orderStatusInfo[order.status]?.help}</AppText>
+        <AppText variant="caption">{statusInfo(order.status, 'buyer').help}</AppText>
+        {order.status === 'REJECTED' && order.decisionReason && (
+          <AppText variant="caption" style={s.reason}>Farmer&apos;s reason: {order.decisionReason}</AppText>
+        )}
       </View>
 
       <View style={s.footer}>
@@ -57,6 +70,10 @@ export function OrderCard({ order }: { order: Order }) {
           style={s.directions}
         />
       )}
+      {error && <InlineMessage text={error} tone="error" onDismiss={onDismissError} />}
+      {order.status === 'PLACED' && onCancel && (
+        <Button label="Cancel order" variant="outline" loading={cancelling} onPress={onCancel} style={s.directions} />
+      )}
     </Card>
   );
 }
@@ -77,4 +94,5 @@ const useStyles = createStyles(t => ({
   meta: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.xs },
   address: { flexShrink: 1 },
   directions: { marginTop: t.spacing.md },
+  reason: { color: t.colors.dangerText, fontWeight: '700' },
 }));

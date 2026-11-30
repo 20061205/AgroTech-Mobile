@@ -9,7 +9,8 @@ This is an initial GraphQL migration backend. It exposes a GraphQL endpoint at `
 1. Run `npm install` in this directory and copy `.env.example` to `.env`.
 2. Set `MONGODB_URI` to the **same database name** used by the original GraphQL server. Set `CROP_MONGODB_URI` to the database containing `crops` (it may be the same URI). Use a test database when developing. Set `JWT_SECRET` to the original server's signing secret if existing tokens must remain valid; it must be at least 32 characters. Changing it invalidates existing tokens.
 3. For weather, set `OPENWEATHER_API_KEY`. For web fallback, set `TAVILY_API_KEY`. These credentials stay on the API server and must never use an `EXPO_PUBLIC_` prefix.
-4. Run `npm run dev` and configure the mobile app's `EXPO_PUBLIC_GRAPHQL_URL` to point to this server's `/graphql` endpoint. `npm test` and `npm run typecheck` check the backend.
+4. Declining or cancelling an order restores listing stock inside a **MongoDB transaction**, which requires a replica set. MongoDB Atlas clusters already are one. For a local `mongod`, start it as a single-node replica set (`mongod --replSet rs0`, then run `rs.initiate()` once in `mongosh`).
+5. Run `npm run dev` and configure the mobile app's `EXPO_PUBLIC_GRAPHQL_URL` to point to this server's `/graphql` endpoint. `npm test` and `npm run typecheck` check the backend.
 
 The assistant reads `cropGuides`, `diseaseGuides`, and `marketPrices` from the main database and `crops` from the crop database. Only reviewed guides with source metadata and sourced numeric prices are returned as internal facts. Disease classification runs in the mobile ONNX pipeline; the API validates the model bundle, labels, and scores before looking up a reviewed disease guide. There are no rice-price-prediction or FastAPI dependencies.
 

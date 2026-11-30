@@ -2,14 +2,16 @@ import { Drawer } from 'expo-router/drawer';
 
 import { DrawerContent } from '@/components/navigation/DrawerContent';
 import { Icon, type IconName } from '@/components/navigation/Icon';
+import { useSession } from '@/features/auth/session';
 import { useLanguage } from '@/i18n/LanguageProvider';
 import { useTheme } from '@/theme';
 
-const screens: { name: string; title: import('@/i18n/messages').MessageKey; icon: IconName }[] = [
+const screens: { name: string; title: import('@/i18n/messages').MessageKey; icon: IconName; farmerOnly?: boolean }[] = [
   { name: 'index', title: 'Home', icon: 'home' },
   { name: 'crops', title: 'Crop Library', icon: 'library' },
   { name: 'market', title: 'Market', icon: 'market' },
   { name: 'orders', title: 'My orders', icon: 'orders' },
+  { name: 'incoming', title: 'Incoming orders', icon: 'incoming', farmerOnly: true },
   { name: 'scan', title: 'Crop scan', icon: 'scan' },
   { name: 'community', title: 'Community', icon: 'community' },
   { name: 'assistant', title: 'Assistant', icon: 'assistant' },
@@ -20,6 +22,8 @@ const screens: { name: string; title: import('@/i18n/messages').MessageKey; icon
 export default function DrawerLayout() {
   const t = useTheme();
   const { t: translate } = useLanguage();
+  const { user } = useSession();
+  const isFarmer = !!user?.roles.includes('FARMER');
   return (
     <Drawer
       drawerContent={props => <DrawerContent {...props} />}
@@ -43,6 +47,8 @@ export default function DrawerLayout() {
           options={{
             title: translate(screen.title),
             drawerIcon: ({ color, size }) => <Icon name={screen.icon} size={size} color={color} />,
+            // Farmer-only sections stay registered (deep links still resolve) but are hidden from other accounts.
+            ...(screen.farmerOnly && !isFarmer ? { drawerItemStyle: { display: 'none' } } : {}),
           }}
         />
       ))}

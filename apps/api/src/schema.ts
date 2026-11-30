@@ -5,6 +5,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { clearAssistantHistory, deleteAssistantMessage, mapAssistantMessage, sendAssistantMessage, type AssistantInput } from './assistant.js';
 import { defaultAssistantProviders, type AssistantProviders } from './assistant-providers.js';
+import { transitionOrder, type TransitionInput } from './order-transitions.js';
 
 type Context = { userId: string | null };
 const fail = (message: string, code = 'BAD_USER_INPUT') => new GraphQLError(message, { extensions: { code } });
@@ -35,6 +36,7 @@ export const approximate = (point: LatLng) => ({
   lng: (Math.floor(point.lng / APPROXIMATE_GRID_DEGREES) + 0.5) * APPROXIMATE_GRID_DEGREES,
   radiusMeters: APPROXIMATE_RADIUS_METERS,
 });
+const isOrderParty = (row: Document, c: Context) => !!c.userId && [row.buyerId, row.farmerId].some(id => id && String(id) === c.userId);
 const user = (row: Document) => ({ ...row, id: String(row._id), roles: Array.isArray(row.roles) ? row.roles.map((r: unknown) => String(r).toUpperCase()) : ['FARMER'] });
 const crop = (row: Document) => {
   const instructions = row.detailedInstructions && typeof row.detailedInstructions === 'object' ? row.detailedInstructions as Document : {};
@@ -83,7 +85,8 @@ export function createAppSchema(database: Db, jwtSecret: string, cropDatabase: D
       type FertilizerGuide { id: ID!, cropId: ID!, stage: String, region: String, guidance: String, restrictions: String, source: Source, reviewedAt: String }
       type DiseaseGuide { id: ID!, cropId: ID!, diseaseKey: String!, symptoms: String, management: String, source: Source, reviewedAt: String }
       type MarketPrice { id: ID!, cropId: ID!, marketId: String!, grade: String, unit: String!, currency: String!, min: Float, max: Float, average: Float, observationDate: String!, fetchedAt: String! }
-      type Order { id: ID!, listing: Product!, quantityKg: Float!, unitPriceMinor: Int!, totalMinor: Int!, currency: String!, status: OrderStatus!, createdAt: String!, "Exact pickup location, revealed to the buyer and farmer once the order is accepted." pickupLocation: GeoPoint }
+      type Order { id: ID!, listing: Product!, quantityKg: Float!, unitPriceMinor: Int!, totalMinor: Int!, currency: String!, status: OrderStatus!, createdAt: String!, "Exact pickup location, revealed to the buyer and farmer once the order is accepted." pickupLocation: GeoPoint, "Buyer's display name; visible to the order's farmer and buyer." buyerName: String, "Buyer's email; only for the order's farmer, once accepted." buyerEmail: String, "Farmer's optional reason when declining." decisionReason: String, updatedAt: String }
+      input TransitionOrderInput { id: ID!, status: OrderStatus!, "Optional decline reason shown to the buyer (max 200 characters)." reason: String, clientMutationId: String! }
       input LoginInput { email: String!, password: String! }
       input RegisterInput { username: String!, name: String, email: String!, password: String!, roles: [UserRole!] }
       input CreateListingInput { title: String!, description: String!, cropType: String!, pricePerKg: Float!, quantityKg: Float!, unit: String!, address: String, location: LocationInput, clientMutationId: String! }
@@ -96,6 +99,8 @@ export function createAppSchema(database: Db, jwtSecret: string, cropDatabase: D
         listings(limit: Int = 20, offset: Int = 0, cropType: String): [Product!]!
         myListings(limit: Int = 20, offset: Int = 0): [Product!]!
         myOrders(limit: Int = 20, offset: Int = 0): [Order!]!
+        "Orders placed on the signed-in farmer's listings, newest first."
+        incomingOrders(status: [OrderStatus!], limit: Int = 50, offset: Int = 0): [Order!]!
         threads(limit: Int = 10, offset: Int = 0): [Thread!]!
         posts(threadId: ID!, limit: Int = 50): [Post!]!
         crops(limit: Int = 50): [Crop!]!
@@ -110,7 +115,7 @@ export function createAppSchema(database: Db, jwtSecret: string, cropDatabase: D
         login(input: LoginInput!): AuthPayload!
         createListing(input: CreateListingInput!): Product!
         placeOrder(input: PlaceOrderInput!): Order!
-        transitionOrder(id: ID!, status: OrderStatus!): Order!
+        transitionOrder(input: TransitionOrderInput!): Order!
         createQuestion(input: CreateQuestionInput!): Thread!
         createReply(input: CreateReplyInput!): Post!
         sendAssistantMessage(input: AssistantMessageInput!): AssistantMessage!
@@ -126,6 +131,11 @@ export function createAppSchema(database: Db, jwtSecret: string, cropDatabase: D
         listings: async (_: unknown, a: { limit: number; offset: number; cropType?: string }) => { const p = pages(a.limit, a.offset); return database.collection('products').find({ availableQuantityKg: { $gt: 0 }, ...(a.cropType ? { cropType: a.cropType } : {}) }).sort({ createdAt: -1 }).skip(p.skip).limit(p.limit).toArray().then(rows => rows.map(product)); },
         myListings: async (_: unknown, a: { limit: number; offset: number }, c: Context) => { const p = pages(a.limit, a.offset); return database.collection('products').find({ farmerId: signedIn(c) }).sort({ createdAt: -1 }).skip(p.skip).limit(p.limit).toArray().then(rows => rows.map(product)); },
         myOrders: async (_: unknown, a: { limit: number; offset: number }, c: Context) => { const p = pages(a.limit, a.offset); return database.collection('orders').find({ buyerId: signedIn(c) }).sort({ createdAt: -1 }).skip(p.skip).limit(p.limit).toArray(); },
+        incomingOrders: async (_: unknown, a: { status?: string[] | null; limit: number; offset: number }, c: Context) => {
+          const p = pages(a.limit, a.offset);
+          const filter = { farmerId: signedIn(c), ...(a.status?.length ? { status: { $in: a.status } } : {}) };
+          return database.collection('orders').find(filter).sort({ createdAt: -1 }).skip(p.skip).limit(p.limit).toArray();
+        },
         threads: async (_: unknown, a: { limit: number; offset: number }) => { const p = pages(a.limit, a.offset); const rows = await database.collection('threads').aggregate([{ $sort: { last_updated: -1 } }, { $skip: p.skip }, { $limit: p.limit }, { $lookup: { from: 'categories', localField: 'category_id', foreignField: '_id', as: 'categories' } }, { $lookup: { from: 'posts', localField: '_id', foreignField: 'thread_id', as: 'postRows' } }]).toArray(); return rows.filter(x => x.categories[0]).map(x => ({ id: String(x._id), title: x.title, post_count: x.postRows.length, category: { id: String(x.categories[0]._id), name: x.categories[0].name }, createdAt: iso(x.created_at) })); },
         posts: async (_: unknown, a: { threadId: string; limit: number }) => { const rows = await database.collection('posts').aggregate([{ $match: { thread_id: oid(a.threadId, 'thread') } }, { $sort: { created_at: 1 } }, { $limit: Math.min(100, Math.max(1, a.limit)) }, { $lookup: { from: 'users', localField: 'user_id', foreignField: '_id', as: 'authors' } }]).toArray(); return rows.map(x => ({ id: String(x._id), threadId: String(x.thread_id), content: x.content, authorName: x.authors[0]?.name || x.authors[0]?.username || 'Farmer', createdAt: iso(x.created_at) || new Date().toISOString() })); },
         crops: async (_: unknown, a: { limit: number }) => cropDatabase.collection('crops').find({}).sort({ name: 1, cropKey: 1 }).limit(Math.min(100, Math.max(1, a.limit))).toArray().then(rows => rows.map(crop)),
@@ -142,7 +152,7 @@ export function createAppSchema(database: Db, jwtSecret: string, cropDatabase: D
         login: async (_: unknown, a: { input: { email: string; password: string } }) => { const row = await database.collection('users').findOne({ email: a.input.email.trim().toLowerCase() }); if (!row || typeof row.password !== 'string' || !await bcrypt.compare(a.input.password, row.password)) throw fail('Invalid credentials', 'UNAUTHENTICATED'); return { token: jwt.sign({ userId: String(row._id) }, jwtSecret, { expiresIn: '7d' }), user: user(row) }; },
         createListing: async (_: unknown, a: { input: { title: string; description: string; cropType: string; pricePerKg: number; quantityKg: number; unit: string; address?: string; location?: LatLng | null; clientMutationId: string } }, c: Context) => { const farmerId = signedIn(c); const x = a.input; if (!x.clientMutationId || x.title.trim().length < 2 || x.description.trim().length < 2 || x.pricePerKg < 0 || x.quantityKg <= 0 || !x.unit.trim()) throw fail('Listing details are invalid'); if (x.location && !validLatLng(x.location.lat, x.location.lng)) throw fail('Listing location is invalid'); const found = await database.collection('products').findOne({ farmerId, clientMutationId: x.clientMutationId }); if (found) return product(found); const now = new Date(); const row = { farmerId, clientMutationId: x.clientMutationId, title: x.title.trim(), description: x.description.trim(), cropType: x.cropType.trim(), pricePerKg: x.pricePerKg, totalQuantityKg: x.quantityKg, availableQuantityKg: x.quantityKg, unit: x.unit.trim(), address: x.address?.trim() || null, ...(x.location ? { location: { type: 'Point', coordinates: [x.location.lng, x.location.lat] } } : {}), images: [], createdAt: now, updatedAt: now }; const result = await database.collection('products').insertOne(row); return product({ _id: result.insertedId, ...row }); },
         placeOrder: async (_: unknown, a: { input: { listingId: string; quantityKg: number; clientMutationId: string } }, c: Context) => { const buyerId = signedIn(c); const x = a.input; if (!x.clientMutationId || x.quantityKg <= 0) throw fail('Order quantity and request ID are required'); const duplicate = await database.collection('orders').findOne({ buyerId, clientMutationId: x.clientMutationId }); if (duplicate) return duplicate; const listingId = oid(x.listingId, 'listing'); const listing = await database.collection('products').findOneAndUpdate({ _id: listingId, farmerId: { $ne: buyerId }, availableQuantityKg: { $gte: x.quantityKg } }, { $inc: { availableQuantityKg: -x.quantityKg }, $set: { updatedAt: new Date() } }, { returnDocument: 'after' }); if (!listing) { const current = await database.collection('products').findOne({ _id: listingId }); if (!current) throw fail('Listing not found', 'NOT_FOUND'); if (current.farmerId?.equals?.(buyerId)) throw fail('You cannot order your own listing', 'FORBIDDEN'); throw fail('This listing does not have enough stock for that quantity', 'OUT_OF_STOCK'); } const now = new Date(); const order = { buyerId, farmerId: listing.farmerId, listingId, clientMutationId: x.clientMutationId, quantityKg: x.quantityKg, unitPriceMinor: Math.round(Number(listing.pricePerKg) * 100), totalMinor: Math.round(Number(listing.pricePerKg) * x.quantityKg * 100), currency: 'LKR', status: 'PLACED', createdAt: now, updatedAt: now, listingSnapshot: product(listing) }; const result = await database.collection('orders').insertOne(order); return { _id: result.insertedId, ...order, listing: product(listing) }; },
-        transitionOrder: async (_: unknown, a: { id: string; status: string }, c: Context) => { const actor = signedIn(c); const order = await database.collection('orders').findOne({ _id: oid(a.id, 'order') }); if (!order) throw fail('Order not found', 'NOT_FOUND'); const isFarmer = order.farmerId.equals(actor); const isBuyer = order.buyerId.equals(actor); const valid = (isFarmer && ['ACCEPTED', 'REJECTED', 'FULFILLED'].includes(a.status)) || (isBuyer && a.status === 'CANCELLED'); if (!valid) throw fail('This order transition is not allowed', 'FORBIDDEN'); await database.collection('orders').updateOne({ _id: order._id, status: order.status }, { $set: { status: a.status, updatedAt: new Date() } }); return { ...order, status: a.status }; },
+        transitionOrder: (_: unknown, a: { input: TransitionInput }, c: Context) => transitionOrder(database, signedIn(c), a.input),
         createQuestion: async (_: unknown, a: { input: { title: string; body: string; categoryName: string; clientMutationId: string } }, c: Context) => { const userId = signedIn(c); const x = a.input; if (x.title.trim().length < 3 || x.body.trim().length < 3 || x.categoryName.trim().length < 2 || !x.clientMutationId) throw fail('Question title, details, category, and request ID are required'); const exists = await database.collection('threads').findOne({ user_id: userId, clientMutationId: x.clientMutationId }); if (exists) return thread(database, exists); const category = await database.collection('categories').findOneAndUpdate({ name: x.categoryName.trim() }, { $setOnInsert: { name: x.categoryName.trim(), created_at: new Date() } }, { upsert: true, returnDocument: 'after' }); const now = new Date(); const insert = await database.collection('threads').insertOne({ user_id: userId, category_id: category!._id, clientMutationId: x.clientMutationId, title: x.title.trim(), created_at: now, last_updated: now, is_locked: false }); await database.collection('posts').insertOne({ thread_id: insert.insertedId, user_id: userId, content: x.body.trim(), created_at: now, image_urls: [] }); return { id: String(insert.insertedId), title: x.title.trim(), post_count: 1, category: { id: String(category!._id), name: category!.name }, createdAt: now.toISOString() }; },
         createReply: async (_: unknown, a: { input: { threadId: string; body: string; clientMutationId: string } }, c: Context) => { const userId = signedIn(c); const x = a.input; if (x.body.trim().length < 2 || !x.clientMutationId) throw fail('Reply and request ID are required'); const threadId = oid(x.threadId, 'thread'); const active = await database.collection('threads').findOne({ _id: threadId, is_locked: { $ne: true } }); if (!active) throw fail('Thread is unavailable', 'NOT_FOUND'); const exists = await database.collection('posts').findOne({ user_id: userId, clientMutationId: x.clientMutationId }); if (exists) return post(database, exists); const now = new Date(); const result = await database.collection('posts').insertOne({ thread_id: threadId, user_id: userId, clientMutationId: x.clientMutationId, content: x.body.trim(), created_at: now, image_urls: [] }); await database.collection('threads').updateOne({ _id: threadId }, { $set: { last_updated: now } }); return { id: String(result.insertedId), threadId: String(threadId), content: x.body.trim(), authorName: 'You', createdAt: now.toISOString() }; },
       },
@@ -162,6 +172,19 @@ export function createAppSchema(database: Db, jwtSecret: string, cropDatabase: D
           const snapshot = row.listing ?? row.listingSnapshot;
           return geoPoint(snapshot?.location) ?? geoPoint((await database.collection('products').findOne({ _id: row.listingId }, { projection: { location: 1 } }))?.location);
         },
+        buyerName: async (row: Document, _: unknown, c: Context) => {
+          if (!isOrderParty(row, c)) return null;
+          const buyer = await database.collection('users').findOne({ _id: row.buyerId }, { projection: { name: 1, username: 1 } });
+          return buyer?.name || buyer?.username || 'Buyer';
+        },
+        // Contact details stay private until the farmer commits to the order (AGENTS.md §11).
+        buyerEmail: async (row: Document, _: unknown, c: Context) => {
+          if (!c.userId || String(row.farmerId) !== c.userId || !['ACCEPTED', 'FULFILLED'].includes(row.status)) return null;
+          const buyer = await database.collection('users').findOne({ _id: row.buyerId }, { projection: { email: 1 } });
+          return typeof buyer?.email === 'string' ? buyer.email : null;
+        },
+        decisionReason: (row: Document) => (typeof row.decisionReason === 'string' ? row.decisionReason : null),
+        updatedAt: (row: Document) => iso(row.updatedAt ?? row.createdAt),
       },
       AssistantMessage: { source: (row: { sources?: { title: string }[] }) => row.sources?.[0]?.title || null, observedAt: (row: { sources?: { observedAt?: string | null }[] }) => row.sources?.[0]?.observedAt || null },
     },

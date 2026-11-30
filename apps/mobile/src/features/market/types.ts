@@ -42,4 +42,14 @@ export type Order = {
   listing: Pick<Listing, 'id' | 'title' | 'cropType' | 'unit' | 'address' | 'images'>;
   /** Exact pickup point; only set once the farmer has accepted the order. */
   pickupLocation?: MapPoint | null;
+  /** Buyer's display name (visible to the order's farmer and buyer). */
+  buyerName?: string | null;
+  /** Buyer's email; only returned to the farmer once the order is accepted. */
+  buyerEmail?: string | null;
+  /** Farmer's optional reason when declining. */
+  decisionReason?: string | null;
+  updatedAt?: string | null;
 };
+
+/** Statuses grouped for the farmer's incoming-orders filters. */
+export const CLOSED_STATUSES: OrderStatus[] = ['REJECTED', 'CANCELLED', 'EXPIRED'];

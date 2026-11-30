@@ -10,7 +10,7 @@ import { ThreadCard } from '@/features/community/components/ThreadCard';
 import { THREADS } from '@/features/community/operations';
 import { ListingSummary } from '@/features/market/components/ListingSummary';
 import { PriceCard } from '@/features/market/components/PriceCard';
-import { LISTINGS, MARKET } from '@/features/market/operations';
+import { INCOMING_ORDERS, LISTINGS, MARKET } from '@/features/market/operations';
 import { supportedScanCrops } from '@/features/plant-diagnosis/metadata';
 import { LanguagePicker } from '@/i18n/LanguagePicker';
 import { useLanguage } from '@/i18n/LanguageProvider';
@@ -33,6 +33,10 @@ export function HomeScreen() {
   const prices = useQuery(MARKET);
   const listings = useQuery(LISTINGS);
   const threads = useQuery(THREADS);
+  const isFarmer = !!user?.roles.includes('FARMER');
+  // Shares the cached result with the Incoming orders screen; skipped for buyer-only accounts.
+  const incoming = useQuery(INCOMING_ORDERS, { skip: !isFarmer, fetchPolicy: 'cache-and-network' });
+  const newOrders = incoming.data?.incomingOrders.filter(order => order.status === 'PLACED').length ?? 0;
   const name = user ? user.name || user.username : '';
 
   return (
@@ -42,6 +46,25 @@ export function HomeScreen() {
         title={translate('What would you like to do today?')}
         body={translate('Check a sick plant, look up a crop, follow market prices, or ask other farmers.')}
       />
+
+      {newOrders > 0 && (
+        <Card style={s.ordersCard}>
+          <View style={s.scanHeader}>
+            <View style={s.scanIcon}>
+              <Icon name="incoming" size={24} color={t.colors.onPrimary} />
+            </View>
+            <View style={s.scanText}>
+              <AppText variant="subtitle">{translate('New orders')}</AppText>
+              <AppText variant="muted">
+                {newOrders === 1
+                  ? translate('1 new order is waiting for your response.')
+                  : translate('{count} new orders are waiting for your response.', { count: newOrders })}
+              </AppText>
+            </View>
+          </View>
+          <Button label={translate('Review orders')} icon="arrowRight" onPress={() => router.push('/incoming')} style={s.scanButton} />
+        </Card>
+      )}
 
       <LanguagePicker />
 
@@ -142,6 +165,7 @@ const useStyles = createStyles(t => ({
   grid: { gap: t.spacing.sm + 2, marginTop: t.spacing.lg },
   gridRow: { flexDirection: 'row', gap: t.spacing.sm + 2 },
   scanCard: { marginTop: t.spacing.xxl },
+  ordersCard: { marginTop: t.spacing.lg, borderColor: t.colors.primary, borderWidth: 2 },
   scanHeader: { flexDirection: 'row', gap: t.spacing.md, alignItems: 'flex-start' },
   scanIcon: {
     width: 44,
