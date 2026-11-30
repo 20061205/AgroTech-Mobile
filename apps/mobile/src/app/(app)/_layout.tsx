@@ -19,6 +19,7 @@ export default function AppLayout() {
       }}>
       <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
       <Stack.Screen name="crop/[id]" options={{ title: 'Crop details' }} />
+      <Stack.Screen name="disease/[cropId]/[key]" options={{ title: 'Disease information' }} />
       <Stack.Screen name="thread/[id]" options={{ title: 'Discussion' }} />
       <Stack.Screen name="listing/new" options={{ title: 'Publish listing' }} />
       {/* Modal so it presents above the listing bottom sheet on both platforms. */}

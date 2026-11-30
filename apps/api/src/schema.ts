@@ -83,7 +83,7 @@ export function createAppSchema(database: Db, jwtSecret: string, cropDatabase: D
       type Source { title: String!, url: String, reviewedAt: String }
       type CropGuide { id: ID!, cropId: ID!, stage: String, region: String, watering: String, guidance: String, source: Source, reviewedAt: String }
       type FertilizerGuide { id: ID!, cropId: ID!, stage: String, region: String, guidance: String, restrictions: String, source: Source, reviewedAt: String }
-      type DiseaseGuide { id: ID!, cropId: ID!, diseaseKey: String!, symptoms: String, management: String, source: Source, reviewedAt: String }
+      type DiseaseGuide { id: ID!, cropId: ID!, diseaseKey: String!, title: String, summary: String, symptoms: String, management: String, imageUrl: String, contentStatus: String, source: Source, reviewedAt: String }
       type MarketPrice { id: ID!, cropId: ID!, marketId: String!, grade: String, unit: String!, currency: String!, min: Float, max: Float, average: Float, observationDate: String!, fetchedAt: String! }
       type Order { id: ID!, listing: Product!, quantityKg: Float!, unitPriceMinor: Int!, totalMinor: Int!, currency: String!, status: OrderStatus!, createdAt: String!, "Exact pickup location, revealed to the buyer and farmer once the order is accepted." pickupLocation: GeoPoint, "Buyer's display name; visible to the order's farmer and buyer." buyerName: String, "Buyer's email; only for the order's farmer, once accepted." buyerEmail: String, "Farmer's optional reason when declining." decisionReason: String, updatedAt: String }
       input TransitionOrderInput { id: ID!, status: OrderStatus!, "Optional decline reason shown to the buyer (max 200 characters)." reason: String, clientMutationId: String! }
@@ -107,6 +107,7 @@ export function createAppSchema(database: Db, jwtSecret: string, cropDatabase: D
         cropGuide(cropId: ID!, stage: String, region: String): CropGuide
         fertilizerGuide(cropId: ID!, stage: String, region: String): FertilizerGuide
         diseaseGuide(cropId: ID!, diseaseKey: String!): DiseaseGuide
+        diseaseGuides(cropId: ID): [DiseaseGuide!]!
         marketPrices(cropId: ID, marketId: String, limit: Int = 30): [MarketPrice!]!
         assistantHistory: [AssistantMessage!]!
       }
@@ -142,6 +143,7 @@ export function createAppSchema(database: Db, jwtSecret: string, cropDatabase: D
         cropGuide: (_: unknown, a: Record<string, string | undefined>) => guide(database, 'cropGuides', a),
         fertilizerGuide: (_: unknown, a: Record<string, string | undefined>) => guide(database, 'fertilizerGuides', a),
         diseaseGuide: (_: unknown, a: Record<string, string | undefined>) => guide(database, 'diseaseGuides', a),
+        diseaseGuides: async (_: unknown, a: { cropId?: string }) => (await database.collection('diseaseGuides').find(a.cropId ? { cropId: oid(a.cropId, 'crop') } : {}).sort({ title: 1 }).toArray()).map(row => ({ ...row, id: String(row._id), cropId: String(row.cropId), reviewedAt: iso(row.reviewedAt), source: row.source || null })),
         marketPrices: async (_: unknown, a: { cropId?: string; marketId?: string; limit: number }) => database.collection('marketPrices').find({ ...(a.cropId ? { cropId: oid(a.cropId, 'crop') } : {}), ...(a.marketId ? { marketId: a.marketId } : {}) }).sort({ observationDate: -1 }).limit(Math.min(100, Math.max(1, a.limit))).toArray().then(rows => rows.map(x => ({ ...x, id: String(x._id), cropId: String(x.cropId), min: x.min == null ? null : Number(x.min), max: x.max == null ? null : Number(x.max), average: x.average == null ? null : Number(x.average), observationDate: iso(x.observationDate) || '', fetchedAt: iso(x.fetchedAt) || '' }))),
       },
       Mutation: {

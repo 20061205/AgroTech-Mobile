@@ -25,6 +25,8 @@ export function Screen({ children, safeTop, keyboard, onRefresh, refreshing = fa
       style={s.scroll}
       contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 40 }, safeTop && { paddingTop: insets.top + 20 }]}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      automaticallyAdjustKeyboardInsets={keyboard}
       refreshControl={
         onRefresh ? (
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={t.colors.primary} colors={[t.colors.primary]} />
@@ -35,7 +37,9 @@ export function Screen({ children, safeTop, keyboard, onRefresh, refreshing = fa
   );
   if (!keyboard) return <View style={s.root}>{content}</View>;
   return (
-    <KeyboardAvoidingView style={s.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView
+      style={s.root}
+      behavior={Platform.select({ ios: 'padding', android: 'height' })}>
       {content}
     </KeyboardAvoidingView>
   );

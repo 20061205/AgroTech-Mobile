@@ -1,6 +1,6 @@
 import { gql, type TypedDocumentNode } from '@apollo/client';
 
-import type { Crop, CropGuide, FertilizerGuide } from './types';
+import type { Crop, CropGuide, DiseaseGuide, FertilizerGuide } from './types';
 
 export const CROPS: TypedDocumentNode<{ crops: Crop[] }> = gql`
   query Crops {
@@ -32,6 +32,33 @@ export const CROPS: TypedDocumentNode<{ crops: Crop[] }> = gql`
         specialNotes
         fertilizerApplications { stage entries { name value } }
       }
+    }
+  }
+`;
+
+export const DISEASE_GUIDES: TypedDocumentNode<{ diseaseGuides: DiseaseGuide[] }, { cropId: string }> = gql`
+  query DiseaseGuides($cropId: ID!) {
+    diseaseGuides(cropId: $cropId) {
+      id cropId diseaseKey title summary symptoms management imageUrl contentStatus reviewedAt
+      source { title url reviewedAt }
+    }
+  }
+`;
+
+export const ALL_DISEASE_GUIDES: TypedDocumentNode<{ diseaseGuides: DiseaseGuide[] }> = gql`
+  query AllDiseaseGuides {
+    diseaseGuides {
+      id cropId diseaseKey title summary symptoms management imageUrl contentStatus reviewedAt
+      source { title url reviewedAt }
+    }
+  }
+`;
+
+export const DISEASE_GUIDE: TypedDocumentNode<{ diseaseGuide: DiseaseGuide | null }, { cropId: string; diseaseKey: string }> = gql`
+  query DiseaseGuide($cropId: ID!, $diseaseKey: String!) {
+    diseaseGuide(cropId: $cropId, diseaseKey: $diseaseKey) {
+      id cropId diseaseKey title summary symptoms management imageUrl contentStatus reviewedAt
+      source { title url reviewedAt }
     }
   }
 `;
