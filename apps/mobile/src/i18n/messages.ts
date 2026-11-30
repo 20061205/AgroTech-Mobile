@@ -200,6 +200,11 @@ export const messages = {
   "Delete assistant message": { si: "සහායක පණිවිඩය මකන්න", ta: "உதவியாளரின் செய்தியை நீக்குங்கள்" },
   "Deleting...": { si: "මකමින්…", ta: "நீக்குகிறது…" },
   "External Tavily search fallback · not reviewed": { si: "බාහිර Tavily සෙවුම් ප්‍රතිඵල · සමාලෝචනය කර නැත", ta: "வெளிப்புற Tavily தேடல் முடிவுகள் · மதிப்பாய்வு செய்யப்படவில்லை" },
+  "Incoming orders": { si: "ලැබුණු ඇණවුම්", ta: "பெறப்பட்ட ஆர்டர்கள்" },
+  "New orders": { si: "නව ඇණවුම්", ta: "புதிய ஆர்டர்கள்" },
+  "{count} new orders are waiting for your response.": { si: "නව ඇණවුම් {count}ක් ඔබගේ ප්‍රතිචාරය බලාපොරොත්තුවෙන් සිටී.", ta: "{count} புதிய ஆர்டர்கள் உங்கள் பதிலுக்காகக் காத்திருக்கின்றன." },
+  "1 new order is waiting for your response.": { si: "නව ඇණවුමක් ඔබගේ ප්‍රතිචාරය බලාපොරොත්තුවෙන් සිටී.", ta: "1 புதிய ஆர்டர் உங்கள் பதிலுக்காகக் காத்திருக்கிறது." },
+  "Review orders": { si: "ඇණවුම් සමාලෝචනය කරන්න", ta: "ஆர்டர்களைப் பாருங்கள்" },
 } as const;
 
 export type MessageKey = keyof typeof messages;

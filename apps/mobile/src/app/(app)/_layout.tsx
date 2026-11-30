@@ -23,6 +23,18 @@ export default function AppLayout() {
       <Stack.Screen name="listing/new" options={{ title: 'Publish listing' }} />
       {/* Modal so it presents above the listing bottom sheet on both platforms. */}
       <Stack.Screen name="listing/map" options={{ title: 'Location', presentation: 'modal' }} />
+      <Stack.Screen
+        name="order/[id]/decline"
+        options={{
+          presentation: 'formSheet',
+          headerShown: false,
+          sheetGrabberVisible: true,
+          sheetAllowedDetents: [0.7, 1],
+          sheetCornerRadius: 24,
+          sheetExpandsWhenScrolledToEdge: true,
+          contentStyle: { backgroundColor: t.colors.background },
+        }}
+      />
       {/* Native bottom sheet: drag the grabber (or press back on Android) to close. */}
       <Stack.Screen
         name="listing/[id]"

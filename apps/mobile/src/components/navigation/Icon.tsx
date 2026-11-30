@@ -18,6 +18,8 @@ const icons = {
   add: { ios: 'plus', android: 'add', web: 'add' },
   remove: { ios: 'minus', android: 'remove', web: 'remove' },
   orders: { ios: 'list.bullet.rectangle', android: 'receipt_long', web: 'receipt_long' },
+  incoming: { ios: 'tray.and.arrow.down', android: 'inbox', web: 'inbox' },
+  mail: { ios: 'envelope', android: 'mail', web: 'mail' },
   location: { ios: 'mappin.and.ellipse', android: 'location_on', web: 'location_on' },
   basket: { ios: 'basket', android: 'shopping_basket', web: 'shopping_basket' },
   clock: { ios: 'clock', android: 'schedule', web: 'schedule' },

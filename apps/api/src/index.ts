@@ -21,6 +21,10 @@ const mongo = new MongoClient(mongoUri);
 await mongo.connect();
 const cropMongo = cropMongoUri === mongoUri ? mongo : new MongoClient(cropMongoUri!);
 if (cropMongo !== mongo) await cropMongo.connect();
+// Farmers' incoming-orders list (idempotent: no-op when the index already exists).
+await mongo.db().collection('orders').createIndex({ farmerId: 1, status: 1, createdAt: -1 }).catch(error => {
+  console.warn('Could not create the orders index:', error instanceof Error ? error.message : error);
+});
 const schema = createAppSchema(mongo.db(), jwtSecret, cropMongo.db(), defaultAssistantProviders());
 const yoga = createYoga({
   schema,
