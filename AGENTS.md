@@ -12,6 +12,7 @@ Build a farmer-first mobile platform covering cultivation, crop health, market d
 - Offline disease classification: camera/gallery image, crop classification, crop-specific disease classification.
 - Community: farmers publish questions, others reply; reporting and moderation.
 - AI assistant: grounded advice using crop knowledge, weather, fertilizer guidance, market data and device diagnosis.
+- Location selection: a farmer may choose a farm or collection point manually or with a one-time foreground GPS lookup; this is distinct from current weather location and other location contexts.
 
 Roles: farmer, customer, moderator, administrator. A user may have multiple roles. Public browsing may be allowed; writes require authentication. Default to Android-first validation with iOS compatibility. Target Sri Lankan usage as a configurable assumption: Sinhala, Tamil and English, LKR, metric units, Asia/Colombo display timezone; store timestamps in UTC. Do not hard-code country or language into domain logic.
 
@@ -108,6 +109,12 @@ Avoid sharing database models with the mobile app. Generate GraphQL client types
 ## 5. Mobile architecture
 
 Feature-first organization. Screens render state and delegate to hooks/use cases. Use Apollo Client for GraphQL remote state, Zustand for temporary UI state (selected crop, wizard state), SQLite for downloaded crop guides, price snapshots, diagnosis history and durable outbox. SecureStore/Keychain/Keystore for refresh tokens; keep access tokens in memory where practical. Do not persist secrets in AsyncStorage. Apollo cache is not authoritative durable offline storage.
+
+### Location selection and map synchronization
+
+Use `expo-location` for an explicit, one-time foreground GPS lookup only; do not start background tracking, request background permission, or retain a device position automatically. The Expo config plugin supplies the iOS `When In Use` permission explanation. `SelectedLocation` is the mobile source of truth for latitude, longitude, optional GPS accuracy, editable address fields, and a `gps` or `manual` source. Map clicks and marker drags become manual selections; request-versioned native reverse geocoding updates the selected address only if it still belongs to the most recent coordinate selection. A reverse-geocoding failure leaves the selected coordinates intact for manual address entry.
+
+The Leaflet WebView accepts state through `injectJavaScript` and emits a single `pick` message through `window.ReactNativeWebView.postMessage`; it clears/reuses its marker layer and accuracy circle to avoid duplicates. Map and device coordinates use `{ lat, lng }`; MongoDB persistence uses GeoJSON `{ type: 'Point', coordinates: [lng, lat] }` and validates latitude/longitude at both boundaries. Add a `2dsphere` index on `products.location` only with a vetted proximity-query feature and a migration that normalizes legacy malformed location documents. Location contexts remain separate: `currentLocation` is ephemeral for weather/nearby use, `farmLocation` is a user-owned profile/farm record when implemented, and a listing's `marketplaceLocation` is saved only upon the explicit listing publish mutation. Do not expose exact listing/farm locations before the privacy policy permits it.
 
 Suggested libraries: Expo Router, expo-image-picker (camera and gallery), expo-file-system, expo-sqlite, expo-secure-store, expo-localization, expo-notifications, Apollo Client, Zustand, Zod, React Hook Form, onnxruntime-react-native, connectivity monitoring via NetInfo. Use a verified native pixel decoder or local Expo module for RGB buffers; image-picker and resize utilities alone do not expose normalized pixel tensors. Verify HEIC and EXIF handling. Use a development build with the actual native runtime; test release builds as well.
 

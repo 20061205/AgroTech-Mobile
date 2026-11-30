@@ -1,33 +1,41 @@
 import { View } from 'react-native';
 
 import { LeafletMap } from '@/components/map/LeafletMap';
-import type { MapPoint } from '@/components/map/types';
-import { AppText, Button } from '@/components/ui';
+import { AppText, Button, InlineMessage, TextField } from '@/components/ui';
+import type { SelectedLocation } from '@/features/location/types';
+import { useLocationSelection } from '@/features/location/use-location';
 import { createStyles } from '@/theme';
 
-type Props = { value: MapPoint | null; onChange: (value: MapPoint | null) => void };
+type Props = { value: SelectedLocation | null; onChange: (value: SelectedLocation | null) => void; readOnly?: boolean };
 
-/** Tap the map (or drag the pin) to mark where buyers collect the harvest. */
-export function LocationPicker({ value, onChange }: Props) {
+/** GPS and map selection remain synchronized until the parent explicitly submits this location. */
+export function LocationPicker({ value, onChange, readOnly = false }: Props) {
   const s = useStyles();
+  const { loading, error, clearError, useCurrentLocation, selectManual, updateAddress } = useLocationSelection(value, onChange);
+  const accuracyArea = value?.accuracy == null ? null : { lat: value.lat, lng: value.lng, radiusMeters: value.accuracy };
   return (
     <View style={s.root}>
       <AppText variant="label">Farm location on map (optional)</AppText>
       <AppText variant="caption" style={s.help}>
-        Zoom in and tap where buyers should collect the harvest. Buyers only see an area of about 2 km until you accept their order.
+        Use your current location or place the pin yourself. Buyers only see an area of about 2 km until you accept their order.
       </AppText>
+      {!readOnly && <Button label="Use my current location" icon="location" variant="soft" loading={loading} onPress={() => void useCurrentLocation()} />}
+      {!!error && <InlineMessage text={error} tone="error" onDismiss={clearError} />}
       <LeafletMap
         marker={value}
-        onPick={onChange}
+        area={accuracyArea}
+        interactive={!readOnly}
+        onPick={readOnly ? undefined : point => selectManual(point.lat, point.lng)}
         accessibilityLabel={value ? 'Map with your farm pin. Tap elsewhere to move it.' : 'Map. Tap to place your farm pin.'}
         style={s.map}
       />
       <View style={s.status}>
         <AppText variant="caption" style={s.flex}>
-          {value ? `Pinned at ${value.lat.toFixed(5)}, ${value.lng.toFixed(5)}` : 'No pin placed yet.'}
+          {value ? `Pinned at ${value.lat.toFixed(5)}, ${value.lng.toFixed(5)}${value.accuracy ? ` (accurate to about ${Math.round(value.accuracy)} m)` : ''}` : 'No pin placed yet.'}
         </AppText>
-        {value && <Button label="Remove pin" variant="outline" onPress={() => onChange(null)} style={s.remove} />}
+        {value && !readOnly && <Button label="Remove pin" variant="outline" onPress={() => onChange(null)} style={s.remove} />}
       </View>
+      {!readOnly && <TextField label="District or collection area" placeholder="Enter an address if it is not filled automatically" value={value?.address ?? ''} onChangeText={updateAddress} />}
     </View>
   );
 }
