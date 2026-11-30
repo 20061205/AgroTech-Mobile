@@ -21,6 +21,8 @@ export default function AppLayout() {
       <Stack.Screen name="crop/[id]" options={{ title: 'Crop details' }} />
       <Stack.Screen name="thread/[id]" options={{ title: 'Discussion' }} />
       <Stack.Screen name="listing/new" options={{ title: 'Publish listing' }} />
+      {/* Modal so it presents above the listing bottom sheet on both platforms. */}
+      <Stack.Screen name="listing/map" options={{ title: 'Location', presentation: 'modal' }} />
       {/* Native bottom sheet: drag the grabber (or press back on Android) to close. */}
       <Stack.Screen
         name="listing/[id]"

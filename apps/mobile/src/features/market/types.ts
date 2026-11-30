@@ -1,3 +1,5 @@
+import type { MapArea, MapPoint } from '@/components/map/types';
+
 export type Listing = {
   id: string;
   farmerId?: string | null;
@@ -11,6 +13,10 @@ export type Listing = {
   images: string[];
   address?: string | null;
   createdAt?: string | null;
+  /** Exact pin; the API only returns it to the listing owner. */
+  location?: MapPoint | null;
+  /** Privacy area containing the farm, shown to everyone. */
+  approximateLocation?: MapArea | null;
 };
 
 export type MarketPrice = {
@@ -34,4 +40,6 @@ export type Order = {
   status: OrderStatus;
   createdAt: string;
   listing: Pick<Listing, 'id' | 'title' | 'cropType' | 'unit' | 'address' | 'images'>;
+  /** Exact pickup point; only set once the farmer has accepted the order. */
+  pickupLocation?: MapPoint | null;
 };

@@ -12,6 +12,7 @@ import { formatMinor, formatMoney, formatQuantity, timeAgo } from '@/lib/format'
 import { requestId } from '@/lib/request-id';
 import { createStyles, useTheme } from '@/theme';
 
+import { ListingLocationPreview } from '../components/ListingLocation';
 import { StockBar } from '../components/StockBar';
 import { LISTINGS, PLACE_ORDER } from '../operations';
 import type { Listing } from '../types';
@@ -135,10 +136,7 @@ function ListingDetails({ listing, isOwn }: { listing: Listing; isOwn: boolean }
         <StockBar available={available} total={listing.totalQuantityKg} unit={listing.unit} />
       </View>
 
-      <View style={s.location}>
-        <Icon name="location" size={18} color={t.colors.textMeta} />
-        <AppText style={s.flex}>{listing.address || 'Location not provided'}</AppText>
-      </View>
+      <ListingLocationPreview listing={listing} onOpen={() => router.push({ pathname: '/listing/map', params: { id: listing.id } })} />
 
       {!!listing.description && (
         <View style={s.section}>
@@ -173,8 +171,6 @@ const useStyles = createStyles(t => ({
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: t.spacing.sm },
   priceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: t.spacing.lg },
   price: { ...t.typography.title, color: t.colors.price },
-  location: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, marginTop: t.spacing.lg },
-  flex: { flex: 1 },
   section: { marginTop: t.spacing.lg, paddingTop: t.spacing.lg, borderTopWidth: 1, borderTopColor: t.colors.border },
   description: { marginTop: t.spacing.xs },
   orderCard: { marginTop: t.spacing.xl },

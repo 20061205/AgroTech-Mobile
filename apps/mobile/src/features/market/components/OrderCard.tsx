@@ -1,7 +1,7 @@
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 
 import { Icon } from '@/components/navigation/Icon';
-import { AppText, Card, Tag } from '@/components/ui';
+import { AppText, Button, Card, Tag } from '@/components/ui';
 import { formatMinor, formatQuantity } from '@/lib/format';
 import { createStyles, useTheme } from '@/theme';
 
@@ -47,8 +47,23 @@ export function OrderCard({ order }: { order: Order }) {
           </View>
         )}
       </View>
+
+      {order.pickupLocation && (
+        <Button
+          label="Get directions to pickup"
+          icon="location"
+          variant="outline"
+          onPress={() => void openDirections(order.pickupLocation!)}
+          style={s.directions}
+        />
+      )}
     </Card>
   );
+}
+
+/** Opens Google Maps (app or browser) with directions to the exact pickup point. */
+function openDirections({ lat, lng }: { lat: number; lng: number }) {
+  return Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`);
 }
 
 const useStyles = createStyles(t => ({
@@ -61,4 +76,5 @@ const useStyles = createStyles(t => ({
   footer: { flexDirection: 'row', justifyContent: 'space-between', gap: t.spacing.md, marginTop: t.spacing.md },
   meta: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.xs },
   address: { flexShrink: 1 },
+  directions: { marginTop: t.spacing.md },
 }));
