@@ -38,6 +38,12 @@
         }
       ],
       "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow AgroTech to use your location to place a farm or harvest collection point."
+        }
+      ],
       "onnxruntime-react-native",
       "expo-asset",
       "expo-image-picker"
