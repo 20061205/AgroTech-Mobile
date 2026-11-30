@@ -17,6 +17,8 @@ export const LISTINGS: TypedDocumentNode<{ listings: Listing[] }> = gql`
       images
       address
       createdAt
+      location { lat lng }
+      approximateLocation { lat lng radiusMeters }
     }
   }
 `;
@@ -45,6 +47,7 @@ export const MY_ORDERS: TypedDocumentNode<{ myOrders: Order[] }> = gql`
       currency
       status
       createdAt
+      pickupLocation { lat lng }
       listing {
         id
         title
@@ -65,6 +68,7 @@ export type CreateListingInput = {
   quantityKg: number;
   unit: string;
   address: string | null;
+  location: { lat: number; lng: number } | null;
   clientMutationId: string;
 };
 export const CREATE_LISTING: TypedDocumentNode<{ createListing: { id: string; title: string } }, { input: CreateListingInput }> = gql`
