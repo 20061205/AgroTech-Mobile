@@ -1,9 +1,11 @@
 import type { Db } from 'mongodb';
 import type { AssistantInput, AssistantIntent } from './assistant.js';
+import { parseAssistantTopics, type AssistantLlm } from './assistant-llm.js';
 import { cropAliases } from './plant-model-contract.js';
 
 type CropMatch = { cropId?: string; cropName?: string };
-type Route = { intent: AssistantIntent; question: string } & CropMatch;
+type Route = { intent: AssistantIntent; question: string; location?: string } & CropMatch;
+type Candidate = { intent: AssistantIntent; question: string; crop?: string; location?: string };
 const topics: [AssistantIntent, RegExp][] = [
   ['APP_HELP', /\b(?:app help|use (?:this|the) app|sign in|log ?in|sign up|account|(?:post|create) (?:a |my )?listing|place an order|upload a photo|scan a leaf)\b|යෙදුම|செயலி/iu],
   ['MARKET_PRICE', /\b(?:prices?|costs?|wholesale|farm[ -]gate|market rates?|per (?:kg|kilo|kilogram))\b|මිල|விலை/iu],
@@ -39,8 +41,8 @@ function oneEditApart(word: string, name: string) {
   return shorter.slice(index + Number(shorter.length === longer.length)) === longer.slice(index + 1);
 }
 
-export async function classifyAssistantQuestion(cropDatabase: Db, input: AssistantInput): Promise<Route[]> {
-  const parts = input.question.split(/[?!;\n]+|\.\s+/u).flatMap(sentence =>
+function classifyWithRules(message: string): Candidate[] {
+  const parts = message.split(/[?!;\n]+|\.\s+/u).flatMap(sentence =>
     sentence.split(/\b(?:and also|and|also|plus)\b/iu).reduce<string[]>((clauses, part) => {
       const question = part.trim();
       if (question && (!clauses.length || topics.some(([, pattern]) => pattern.test(question)))) clauses.push(question);
@@ -48,13 +50,26 @@ export async function classifyAssistantQuestion(cropDatabase: Db, input: Assista
       return clauses;
     }, []),
   );
-  const candidates = parts.flatMap(question => {
+  return parts.flatMap(question => {
     const matches = topics.filter(([, pattern]) => pattern.test(question));
     // A topic such as "rice market price" or "how to plant rice" has one route,
     // while explicitly requested topics in the same clause can share the crop.
     return matches.filter(([intent]) => intent !== 'CROP_GUIDE' || matches.length === 1 || /\b(?:grow|planting|cultivation|watering|irrigation|fertili[sz]er)\b|වගා|පොහොර|சாகுபடி|உரம்/iu.test(question))
       .map(([intent]) => ({ intent, question }));
   });
+}
+
+export async function classifyAssistantQuestion(cropDatabase: Db, input: AssistantInput, llm?: AssistantLlm): Promise<Route[]> {
+  let extracted: ReturnType<typeof parseAssistantTopics> = null;
+  if (llm) {
+    try {
+      extracted = parseAssistantTopics(await llm.classify(input.question));
+    } catch { /* Continue with local rules. */ }
+  }
+  const modelTopics = extracted?.filter(topic => topic.intent !== 'GENERAL') ?? [];
+  const candidates: Candidate[] = modelTopics.length
+    ? modelTopics.map(topic => ({ ...topic, question: input.question }))
+    : classifyWithRules(input.question);
   if (input.diagnosis && !candidates.some(route => route.intent === 'DISEASE')) {
     candidates.unshift({ intent: 'DISEASE', question: input.question });
   }
@@ -87,13 +102,13 @@ export async function classifyAssistantQuestion(cropDatabase: Db, input: Assista
     return corrections.length === 1 ? [corrections[0].match] : [];
   };
   const mentioned = matchingCrops(input.question);
-  const routes = candidates.flatMap<Route>(({ intent, question }) => {
-    if (!needsCrop(intent)) return [{ intent, question }];
-    const direct = matchingCrops(question);
+  const routes = candidates.flatMap<Route>(({ intent, question, crop, location }) => {
+    if (!needsCrop(intent)) return [{ intent, question, ...(intent === 'WEATHER' && location && !input.location ? { location } : {}) }];
+    const direct = crop ? matchingCrops(crop) : modelTopics.length ? [] : matchingCrops(question);
     const matches = input.cropId ? [{ cropId: input.cropId }] : direct.length ? direct : mentioned.length === 1 ? mentioned : [];
     if (!matches.length) return [{ intent, question }];
     return matches.map(match => ({ intent: intent === 'GENERAL' ? 'CROP_GUIDE' as const : intent, question, ...match }));
   });
-  const unique = new Map(routes.map(route => [JSON.stringify([route.intent, route.cropId ?? route.cropName, ['WEATHER', 'DISEASE'].includes(route.intent) ? route.question : null]), route]));
+  const unique = new Map(routes.map(route => [JSON.stringify([route.intent, route.cropId ?? route.cropName, ['WEATHER', 'DISEASE'].includes(route.intent) ? route.location ?? route.question : null]), route]));
   return [...unique.values()].slice(0, 5);
 }
