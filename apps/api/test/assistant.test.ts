@@ -23,6 +23,73 @@ const providers = (options: {
 
 const cropDb = { collection: () => ({ findOne: async () => crop }) } as unknown as Db;
 
+test('automatic routing combines crop guide, market and weather in one answer', async () => {
+  const catalog = { collection: () => ({
+    find: () => ({ toArray: async () => [crop] }),
+    findOne: async () => crop,
+  }) } as unknown as Db;
+  const db = { collection: () => ({ findOne: async () => null, find: () => ({
+    sort: () => ({ limit: () => ({ toArray: async () => [] }) }),
+  }) }) } as unknown as Db;
+  const result = await answerAssistant(db, catalog, providers({
+    forecast: async location => {
+      assert.equal(location, 'Colombo');
+      return { answer: 'Colombo forecast', sources: [] };
+    },
+    search: async (_, context) => ({ answer: context === 'AGRICULTURE_MARKET' ? 'Rice price' : 'Rice guide', sources: [] }),
+  }), { question: 'How do I grow paddy, what is the price, and will it rain in Colombo tomorrow?', clientMutationId: 'request-automatic' });
+  assert.match(result.answer, /Rice guide/);
+  assert.match(result.answer, /Rice price/);
+  assert.match(result.answer, /Colombo forecast/);
+  assert.equal(result.usedSearchFallback, true);
+});
+
+test('automatic routing asks for a location when the weather question omits it', async () => {
+  const result = await answerAssistant({} as Db, {} as Db, providers(), {
+    question: 'Will it rain tomorrow?', clientMutationId: 'request-location',
+  });
+  assert.match(result.answer, /Which town or district/);
+});
+
+test('misspelled coconut price question uses market search when the catalog has no coconut', async () => {
+  const catalog = { collection: () => ({ find: () => ({ toArray: async () => [crop] }) }) } as unknown as Db;
+  const result = await answerAssistant({} as Db, catalog, providers({
+    search: async (query, context) => {
+      assert.match(query, /"Coconut".*LKR per nut/);
+      assert.equal(context, 'AGRICULTURE_MARKET');
+      return { answer: 'Sourced coconut prices', sources: [] };
+    },
+  }), { question: 'What is the cocunut price in sri lanka', clientMutationId: 'request-coconut' });
+  assert.equal(result.answer, 'Sourced coconut prices');
+  assert.equal(result.usedSearchFallback, true);
+});
+
+test('misspelled coconut price question prefers a catalog price when available', async () => {
+  const coconut = { _id: new ObjectId(), name: 'Coconut', cropKey: 'coconut' };
+  const catalog = { collection: () => ({ find: () => ({ toArray: async () => [coconut] }), findOne: async () => coconut }) } as unknown as Db;
+  const db = { collection: () => ({ find: (filter: { cropId: ObjectId }) => {
+    assert.deepEqual(filter.cropId, coconut._id);
+    return { sort: () => ({ limit: () => ({ toArray: async () => [
+      { average: 100, marketId: 'Test market', unit: 'nut', currency: 'LKR', observationDate: '2025-01-01', sourceId: 'Test bulletin' },
+    ] }) }) };
+  } }) } as unknown as Db;
+  const result = await answerAssistant(db, catalog, providers(), {
+    question: 'What is the cocunut price in sri lanka', clientMutationId: 'request-coconut-stored',
+  });
+  assert.match(result.answer, /LKR 100 per nut/);
+  assert.equal(result.usedSearchFallback, false);
+});
+
+test('rainfall phrased with “to” resolves the misspelled town before forecasting', async () => {
+  const result = await answerAssistant({} as Db, {} as Db, providers({
+    forecast: async location => {
+      assert.equal(location, 'Balangoda');
+      return { answer: 'Balangoda forecast', sources: [] };
+    },
+  }), { question: 'What is the today rainfall to balngoda', clientMutationId: 'request-balangoda' });
+  assert.equal(result.answer, 'Balangoda forecast');
+});
+
 test('assistant help follows the selected language and defaults to English', async () => {
   const help = { ...input, intent: 'APP_HELP' as const };
   const db = {} as Db;

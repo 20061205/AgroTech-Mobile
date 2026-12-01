@@ -5,13 +5,15 @@ import type { AssistantProviders, AssistantSearchContext, AssistantSource } from
 import { cropAliases, modelBundleId, validDiagnosis } from './plant-model-contract.js';
 import { assistantText, type AssistantLanguage } from './assistant-language.js';
 
-export type AssistantIntent = 'CROP_GUIDE' | 'MARKET_PRICE' | 'WEATHER' | 'DISEASE' | 'APP_HELP';
+import { classifyAssistantQuestion } from './assistant-routing.js';
+
+export type AssistantIntent = 'CROP_GUIDE' | 'MARKET_PRICE' | 'WEATHER' | 'DISEASE' | 'APP_HELP' | 'GENERAL';
 export type DiagnosisInput = {
   status: 'CLASSIFIED' | 'NON_PLANT'; crop?: string | null; disease?: string | null;
   cropConfidence: number; diseaseConfidence?: number | null; jointConfidence: number; modelBundleId: string;
 };
 export type AssistantInput = {
-  intent: AssistantIntent; question: string; cropId?: string | null; location?: string | null;
+  intent?: AssistantIntent | null; question: string; cropId?: string | null; location?: string | null;
   diagnosis?: DiagnosisInput | null; clientMutationId: string; language?: AssistantLanguage | null;
 };
 export type AssistantAnswer = { answer: string; sources: AssistantSource[]; usedSearchFallback: boolean };
@@ -23,7 +25,7 @@ const iso = (value: unknown) => value instanceof Date ? value.toISOString() : va
 const searchTerm = (value: string) => value.replace(/["\r\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 
 export function weatherLocationFromQuestion(question: string) {
-  const match = question.trim().match(/\b(?:weather|forecast)(?:\s+(?:conditions?|prediction))?(?:\s+be)?\s+(?:in|for|at|of)\s+([^?!.]+)/i);
+  const match = question.trim().match(/\b(?:weather|forecast|rain(?:ing|fall)?|temperature|humidity)\b[^?!.]{0,40}?\s+(?:in|for|at|of|to|near)\s+([^?!.]+)/i);
   if (!match) return null;
   const location = match[1]
     .replace(/\s+(?:today|tomorrow|tonight|now|this\s+(?:morning|afternoon|evening|week))\b.*$/i, '')
@@ -32,7 +34,9 @@ export function weatherLocationFromQuestion(question: string) {
   return location && location.length <= 120 ? location : null;
 }
 
-const canonicalWeatherLocation = (location: string) => location.replace(/\brathnapura\b/gi, 'Ratnapura');
+const canonicalWeatherLocation = (location: string) => location
+  .replace(/^rathnapura(?=\s*(?:,|$))/i, 'Ratnapura')
+  .replace(/^bala?ngoda(?=\s*(?:,|$))/i, 'Balangoda');
 
 async function cropRecord(cropDatabase: Db, cropId: string) {
   if (!ObjectId.isValid(cropId)) throw invalid('Select a valid crop.');
@@ -72,8 +76,27 @@ async function searchFallback(providers: AssistantProviders, query: string, unav
 }
 
 export async function answerAssistant(database: Db, cropDatabase: Db, providers: AssistantProviders, input: AssistantInput): Promise<AssistantAnswer> {
+  return (await routeAssistant(database, cropDatabase, providers, input)).reply;
+}
+
+async function routeAssistant(database: Db, cropDatabase: Db, providers: AssistantProviders, input: AssistantInput) {
+  const routes = input.intent ? [{ ...input, intent: input.intent }] : await classifyAssistantQuestion(cropDatabase, input);
+  const replies = await Promise.all(routes.map(route => answerAssistantTopic(database, cropDatabase, providers, { ...input, ...route }, !input.intent)));
+  const sources = [...new Map(replies.flatMap(reply => reply.sources).map(source => [JSON.stringify(source), source])).values()];
+  return {
+    intent: routes[0].intent,
+    reply: answer(replies.map(reply => reply.answer).join('\n\n'), sources, replies.some(reply => reply.usedSearchFallback)),
+  };
+}
+
+async function answerAssistantTopic(database: Db, cropDatabase: Db, providers: AssistantProviders, input: AssistantInput & { cropName?: string }, automatic: boolean): Promise<AssistantAnswer> {
   const language = input.language ?? 'en';
   const text = (en: string, si: string, ta: string) => assistantText(language, en, si, ta);
+  if (input.intent === 'GENERAL') return answer(text(
+    'Ask about growing a crop, market prices, weather in a town, leaf symptoms, or using the AgroTech app.',
+    'බෝග වගාව, වෙළඳපොළ මිල, නගරයක කාලගුණය, පත්‍ර රෝග ලක්ෂණ හෝ AgroTech යෙදුම ගැන අසන්න.',
+    'பயிர் சாகுபடி, சந்தை விலை, ஊரின் வானிலை, இலை அறிகுறிகள் அல்லது AgroTech செயலி பற்றிக் கேளுங்கள்.',
+  ));
   if (input.intent === 'APP_HELP') return answer(text(
     'Use Home to explore crops, Market to view listings, Scan to check a leaf, Community to ask farmers, and Assistant for sourced guidance.',
     'බෝග ගැන දැනගැනීමට මුල් පිටුවත්, දැන්වීම් බැලීමට වෙළඳපොළත්, පත්‍රයක් පරීක්ෂා කිරීමට පරීක්ෂාවත් භාවිත කරන්න. ගොවීන්ගෙන් විමසීමට ප්‍රජාවටත්, මූලාශ්‍ර සහිත උපදෙස් සඳහා සහායකයා වෙතත් යන්න.',
@@ -83,7 +106,10 @@ export async function answerAssistant(database: Db, cropDatabase: Db, providers:
   if (input.intent === 'WEATHER') {
     const suppliedLocation = input.location?.trim() || weatherLocationFromQuestion(input.question);
     const location = suppliedLocation ? canonicalWeatherLocation(suppliedLocation) : null;
-    if (!location || location.length > 120) throw invalid('Enter a town or district, or include it in your weather question.');
+    if (!location || location.length > 120) {
+      if (!automatic) throw invalid('Enter a town or district, or include it in your weather question.');
+      return answer(text('Which town or district would you like the forecast for?', 'කුමන නගරයේ හෝ දිස්ත්‍රික්කයේ කාලගුණ අනාවැකිය අවශ්‍යද?', 'எந்த ஊருக்கு அல்லது மாவட்டத்திற்கு வானிலை முன்னறிவிப்பு வேண்டும்?'));
+    }
     try {
       const result = await providers.weather.forecast(location, language);
       if (result) return { ...result, usedSearchFallback: false };
@@ -93,7 +119,14 @@ export async function answerAssistant(database: Db, cropDatabase: Db, providers:
 
   if (input.intent === 'DISEASE') {
     const diagnosis = input.diagnosis;
-    if (!diagnosis) throw invalid('Run the on-device leaf scan first.');
+    if (!diagnosis) {
+      if (!automatic) throw invalid('Run the on-device leaf scan first.');
+      return searchFallback(providers, `Sri Lanka agriculture crop disease symptoms: ${input.question}`, text(
+        'An on-device leaf scan can help narrow down the cause.',
+        'හේතුව හඳුනා ගැනීමට උපාංගයේ පත්‍ර පරීක්ෂාව උපකාරී වේ.',
+        'காரணத்தைக் கண்டறிய சாதனத்தில் இலைப் பரிசோதனை உதவும்.',
+      ), language);
+    }
     if (diagnosis.modelBundleId !== modelBundleId) throw invalid('The diagnosis model bundle is not supported.', 'UNSUPPORTED_MODEL');
     for (const score of [diagnosis.cropConfidence, diagnosis.jointConfidence, diagnosis.diseaseConfidence].filter(value => value != null)) {
       if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > 1) throw invalid('Diagnosis scores are invalid.');
@@ -128,13 +161,16 @@ export async function answerAssistant(database: Db, cropDatabase: Db, providers:
     return searchFallback(providers, `${clean(diagnosis.crop)} ${clean(diagnosis.disease)} disease management Sri Lanka agriculture`, `${confidenceText} ${text('No reviewed disease guide is stored for this result.', 'මෙම ප්‍රතිඵලයට සමාලෝචිත රෝග මාර්ගෝපදේශයක් නොමැත.', 'இந்த முடிவுக்கு மதிப்பாய்வு செய்யப்பட்ட நோய் வழிகாட்டி இல்லை.')}`, language);
   }
 
-  if (!input.cropId) throw invalid('Select a crop first.');
-  const crop = await cropRecord(cropDatabase, input.cropId);
-  if (!crop) throw invalid('The selected crop was not found.', 'NOT_FOUND');
-  const cropName = typeof crop.name === 'string' ? crop.name : typeof crop.cropKey === 'string' ? crop.cropKey : 'crop';
+  if (!input.cropId && !input.cropName) {
+    if (!automatic) throw invalid('Select a crop first.');
+    return answer(text('Which crop are you asking about? Include its name in your question.', 'ඔබ අසන්නේ කුමන බෝගය ගැනද? ප්‍රශ්නයට එහි නම එක් කරන්න.', 'எந்தப் பயிரைப் பற்றிக் கேட்கிறீர்கள்? அதன் பெயரைக் கேள்வியில் சேர்க்கவும்.'));
+  }
+  const crop = input.cropId ? await cropRecord(cropDatabase, input.cropId) : null;
+  if (input.cropId && !crop) throw invalid('The selected crop was not found.', 'NOT_FOUND');
+  const cropName = typeof crop?.name === 'string' ? crop.name : typeof crop?.cropKey === 'string' ? crop.cropKey : input.cropName ?? 'crop';
 
   if (input.intent === 'CROP_GUIDE') {
-    const guide = await database.collection('cropGuides').findOne({ cropId: crop._id, reviewedAt: { $exists: true, $ne: null }, 'source.title': { $type: 'string' } });
+    const guide = crop ? await database.collection('cropGuides').findOne({ cropId: crop._id, reviewedAt: { $exists: true, $ne: null }, 'source.title': { $type: 'string' } }) : null;
     if (guide && typeof guide.guidance === 'string' && guide.guidance.trim()) {
       return answer(guide.guidance.slice(0, 2000), [{ title: String(guide.source.title), url: typeof guide.source.url === 'string' ? guide.source.url : null, observedAt: iso(guide.reviewedAt) }]);
     }
@@ -142,7 +178,7 @@ export async function answerAssistant(database: Db, cropDatabase: Db, providers:
   }
 
   if (input.intent === 'MARKET_PRICE') {
-    const price = (await database.collection('marketPrices').find({ cropId: crop._id, average: { $type: 'number' }, observationDate: { $exists: true, $ne: null }, sourceId: { $exists: true, $ne: null } }).sort({ observationDate: -1 }).limit(1).toArray())[0];
+    const [price] = crop ? await database.collection('marketPrices').find({ cropId: crop._id, average: { $type: 'number' }, observationDate: { $exists: true, $ne: null }, sourceId: { $exists: true, $ne: null } }).sort({ observationDate: -1 }).limit(1).toArray() : [];
     if (price && Number.isFinite(price.average) && typeof price.marketId === 'string' && typeof price.unit === 'string' && typeof price.currency === 'string') {
       const date = iso(price.observationDate);
       const amount = `${price.marketId}: ${price.currency} ${price.average}`;
@@ -155,7 +191,8 @@ export async function answerAssistant(database: Db, cropDatabase: Db, providers:
       ), [{ title: String(price.sourceId), observedAt: date }]);
     }
     const produce = searchTerm(cropName);
-    const query = `Agriculture context only: latest official Sri Lanka wholesale or farm-gate market price for the agricultural crop "${produce}", in LKR per kg. Prefer HARTI or government produce-market bulletins. Exclude Apple electronics, iPhone, smartphones, computers, and consumer devices.`;
+    const units = /^coconuts?$/i.test(produce) ? 'LKR per nut or the source’s quoted unit' : 'LKR per kg';
+    const query = `Agriculture context only: latest official Sri Lanka wholesale or farm-gate market price for the agricultural crop "${produce}", in ${units}. Prefer HARTI or government produce-market bulletins. Exclude Apple electronics, iPhone, smartphones, computers, and consumer devices.`;
     return searchFallback(providers, query, text(`No sourced market price is stored for ${cropName}.`, `${cropName} සඳහා මූලාශ්‍ර සහිත වෙළඳපොළ මිලක් නොමැත.`, `${cropName} பயிருக்கு ஆதாரத்துடன் சந்தை விலை கிடைக்கவில்லை.`), language, 'AGRICULTURE_MARKET');
   }
 
@@ -175,8 +212,8 @@ export async function sendAssistantMessage(database: Db, cropDatabase: Db, provi
     if (existing.signature !== signature) throw invalid('Request ID already used for a different message.', 'CONFLICT');
     return mapAssistantMessage(existing);
   }
-  const reply = await answerAssistant(database, cropDatabase, providers, { ...input, question });
-  const row = { _id: id as unknown as ObjectId, userId, signature, question, intent: input.intent, cropId: input.cropId || null, location: input.location || null, diagnosis: input.diagnosis || null, ...reply, createdAt: new Date() };
+  const { reply, intent } = await routeAssistant(database, cropDatabase, providers, { ...input, question });
+  const row = { _id: id as unknown as ObjectId, userId, signature, question, intent, cropId: input.cropId || null, location: input.location || null, diagnosis: input.diagnosis || null, ...reply, createdAt: new Date() };
   await collection.updateOne({ _id: row._id }, { $setOnInsert: row }, { upsert: true });
   const saved = await collection.findOne({ _id: row._id, userId });
   if (!saved) throw invalid('Could not save the message.', 'INTERNAL_SERVER_ERROR');
