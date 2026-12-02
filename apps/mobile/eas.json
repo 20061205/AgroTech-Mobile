@@ -17,7 +17,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_GRAPHQL_URL": "https://api.yourdomain.com/graphql"
+        "EXPO_PUBLIC_GRAPHQL_URL": "https://129-225-119-248.sslip.io/graphql"
       }
     },
     "production": {
@@ -26,7 +26,7 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_GRAPHQL_URL": "https://api.yourdomain.com/graphql"
+        "EXPO_PUBLIC_GRAPHQL_URL": "https://129-225-119-248.sslip.io/graphql"
       }
     }
   }
