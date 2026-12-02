@@ -1,0 +1,19 @@
+# Non-secret configuration. Copy to group_vars/all.yml (gitignored) and adjust.
+# Store secrets in group_vars/vault.yml using `ansible-vault create group_vars/vault.yml`.
+
+app_dir: /opt/agrotech
+repo_url: https://github.com/20061205/AgroTech-Mobile.git
+git_branch: main
+
+# Must match an A/AAAA DNS record pointing to your VPS public IP
+api_domain: api.yourdomain.com
+
+# Optional comma-separated allowed browser origins (leave empty for mobile-only)
+cors_origin: ""
+rate_limit_max_requests: 120
+run_db_indexes: true
+
+# Optional separate crop DB URI and assistant provider keys (override in vault.yml if used)
+crop_mongodb_uri: ""
+openweather_api_key: ""
+tavily_api_key: ""

@@ -132,7 +132,9 @@ For manual PaaS setup:
 
 ### Option B — Self-Hosted VPS with Docker Compose + Automatic HTTPS (Caddy)
 
-[`infra/api/compose.yml`](../infra/api/compose.yml) and [`infra/api/Caddyfile`](../infra/api/Caddyfile) run `apps/api` behind Caddy with automatic Let's Encrypt TLS on ports `80` and `443`:
+To automate VPS setup (UFW firewall, fail2ban, Docker, `.env`, Compose, Caddy HTTPS, and DB indexes) over SSH, use the Ansible playbook in [`infra/ansible/README.md`](../infra/ansible/README.md).
+
+For manual VPS setup, [`infra/api/compose.yml`](../infra/api/compose.yml) and [`infra/api/Caddyfile`](../infra/api/Caddyfile) run `apps/api` behind Caddy with automatic Let's Encrypt TLS on ports `80` and `443`:
 
 ```sh
 # 1. Populate apps/api/.env with production values (never commit .env)
