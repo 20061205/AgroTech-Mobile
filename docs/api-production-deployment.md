@@ -70,7 +70,41 @@ npm --prefix apps/api test
 
 HTTP/security behavior is tested in [`apps/api/test/server.test.ts`](../apps/api/test/server.test.ts) using `yoga.fetch` (covering `/health`, `/ready` error masking, production GraphiQL/CORS/error masking, `413` body limits, query and fragment depth limits, general and aliased-auth `429` throttling, `TRUST_PROXY`, and `DNS_SERVERS`).
 
+## Database Indexes, Secrets, and Atlas Lock-Down
+
+### 1. Create / verify MongoDB indexes
+
+[`apps/api/src/indexes.ts`](../apps/api/src/indexes.ts) defines idempotent indexes for all backend queries and replay-protection keys (including partial unique `clientMutationId` indexes on `products`, `orders`, `threads`, and `posts`, plus query/sort indexes on `assistantMessages`, `cropGuides`, `fertilizerGuides`, `diseaseGuides`, `marketPrices`, and `crops`):
+
+```powershell
+# Development (via tsx)
+npm --prefix apps/api run db:indexes
+
+# Production (compiled dist/ensure-indexes.js)
+npm --prefix apps/api run db:indexes:prod
+```
+
+`npm --prefix apps/api run db:indexes:prod` can be run as a pre-deploy/release command before starting `npm --prefix apps/api start`.
+
+### 2. Rotate credentials & separate environments
+
+Before deploying publicly, rotate any development credentials and keep production isolated:
+
+- Generate a fresh production `JWT_SECRET` (48 random bytes, URL-safe):
+
+  ```powershell
+  node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+  ```
+
+- Create a dedicated MongoDB Atlas database user for production (scoped with `readWrite` on the production database only, e.g. `agrotech_prod`, rather than cluster-wide admin or shared dev credentials).
+- Store `MONGODB_URI`, `CROP_MONGODB_URI` (if separate), `JWT_SECRET`, `OPENWEATHER_API_KEY`, and `TAVILY_API_KEY` only in your host's secret manager / environment settings—never in git or `apps/mobile`.
+
+### 3. Lock down MongoDB Atlas Network Access
+
+- Remove any broad `0.0.0.0/0` allowlist entry from MongoDB Atlas **Network Access**.
+- Allowlist only the static egress IP(s) of your hosted `apps/api` service (or configure PrivateLink / VPC peering if supported by your Atlas tier and host).
+- Enable automated Atlas snapshots/backups for recovery.
+
 ## Remaining Hosting Prerequisites (Next Steps)
 
-- Provision and lock down production MongoDB Atlas credentials, Network Access allowlists, backups, and collection indexes.
 - Deploy `apps/api` behind TLS (`https://.../graphql`) and point mobile builds (`EXPO_PUBLIC_GRAPHQL_URL`) to the HTTPS URL.
