@@ -154,6 +154,13 @@ curl -fsS -X POST https://api.yourdomain.com/graphql \
   -d '{"query":"{ __typename }"}'
 ```
 
+## CI/CD (GitHub Actions)
+
+- **[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)**: Runs on PRs and pushes to `main`—typechecks, builds, tests, and Docker-builds `apps/api`, typechecks and exports static web for `apps/mobile`, and validates `infra/api/compose.yml` + `infra/ansible/playbook.yml`.
+- **[`.github/workflows/deploy-api.yml`](../.github/workflows/deploy-api.yml)**: Deploys `apps/api` to the VPS on merges to `main` touching `apps/api/**` or `infra/api/**` (or manual `workflow_dispatch`). Configure in GitHub **Settings → Secrets and variables → Actions**:
+  - **Secrets**: `VPS_HOST` (`129.225.119.248`), `VPS_USER` (`ubuntu`), `VPS_SSH_KEY` (private SSH key contents).
+  - **Variable** (optional): `API_DOMAIN` (`129-225-119-248.sslip.io`) to also verify external HTTPS `/health` and `/ready` after deploy.
+
 ## Mobile & Web Release Builds
 
 See [`mobile-release-build.md`](./mobile-release-build.md) for configuring `EXPO_PUBLIC_GRAPHQL_URL=https://api.yourdomain.com/graphql`, EAS Android/iOS build profiles, and static web export.
