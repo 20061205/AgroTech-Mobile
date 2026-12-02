@@ -1,0 +1,11 @@
+# Non-secret infrastructure settings.
+# Copy to terraform.tfvars (gitignored) and pass secrets via TF_VAR_* environment variables.
+
+repo_url         = "https://github.com/your-org/AgroTech-Mobile"
+branch           = "api-production-readiness"
+region           = "singapore"
+api_service_name = "agrotech-api-yourname"
+api_plan         = "free"
+
+enable_web       = true
+web_service_name = "agrotech-web-yourname"

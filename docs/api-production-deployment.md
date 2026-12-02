@@ -109,7 +109,11 @@ Before deploying publicly, rotate any development credentials and keep productio
 
 [`apps/api/Dockerfile`](../apps/api/Dockerfile) builds a multi-stage Node 24 Alpine image running `node dist/index.js` as the non-root `node` user (`PORT=4001`, `NODE_ENV=production`, with a built-in `/health` `HEALTHCHECK`).
 
-### Option A — Managed Container PaaS (Render, Railway, Fly.io, Cloud Run)
+### Option A — Managed Container PaaS (Render Free-Tier Terraform, Railway, Fly.io, Cloud Run)
+
+For a **$0/month Render deployment** managed with Terraform (covering both `apps/api` and optional static web hosting for `apps/mobile`), see [`infra/terraform/README.md`](../infra/terraform/README.md).
+
+For manual PaaS setup:
 
 1. Point the service build context at `apps/api` using [`apps/api/Dockerfile`](../apps/api/Dockerfile) (and [`apps/api/.dockerignore`](../apps/api/.dockerignore)).
 2. Configure environment variables in the host dashboard:
@@ -148,6 +152,6 @@ curl -fsS -X POST https://api.yourdomain.com/graphql \
   -d '{"query":"{ __typename }"}'
 ```
 
-## Remaining Hosting Prerequisites (Next Steps)
+## Mobile & Web Release Builds
 
-- Configure `apps/mobile` release builds with `EXPO_PUBLIC_GRAPHQL_URL=https://api.yourdomain.com/graphql`, audit permissions in [`apps/mobile/app.json`](../apps/mobile/app.json), and build/test release binaries.
+See [`mobile-release-build.md`](./mobile-release-build.md) for configuring `EXPO_PUBLIC_GRAPHQL_URL=https://api.yourdomain.com/graphql`, EAS Android/iOS build profiles, and static web export.
