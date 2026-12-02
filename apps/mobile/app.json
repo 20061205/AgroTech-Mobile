@@ -8,6 +8,7 @@
     "scheme": "agrotech",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "com.nsjayasooriya.agrotechmobile",
       "icon": "./assets/expo.icon"
     },
     "android": {
@@ -19,13 +20,10 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": [
-        "android.permission.RECORD_AUDIO"
-      ],
       "package": "com.nsjayasooriya.agrotechmobile"
     },
     "web": {
-      "output": "server",
+      "output": "static",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [

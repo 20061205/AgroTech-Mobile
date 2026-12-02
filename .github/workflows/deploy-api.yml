@@ -1,0 +1,63 @@
+name: Deploy API to VPS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/api/**"
+      - "infra/api/**"
+      - ".github/workflows/deploy-api.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-api-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy apps/api to Ubuntu VPS
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify required GitHub Secrets
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "Missing one or more required secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY" >&2
+            exit 1
+          fi
+
+      - name: Deploy and verify on VPS over SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          API_DOMAIN: ${{ vars.API_DOMAIN }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new "${VPS_USER}@${VPS_HOST}" 'bash -s' <<'EOF'
+            set -euo pipefail
+            cd /opt/agrotech
+            git fetch origin main
+            git checkout main
+            git pull --ff-only origin main
+
+            cd /opt/agrotech/infra/api
+            sudo docker compose up -d --build --remove-orphans
+            sudo docker compose exec -T api node dist/ensure-indexes.js
+            sudo docker compose exec -T api node -e "fetch('http://127.0.0.1:4001/ready').then(r=>process.exit(r.ok?0:1))"
+          EOF
+
+          rm -f ~/.ssh/deploy_key
+
+          if [ -n "$API_DOMAIN" ]; then
+            curl -fsS --max-time 15 "https://${API_DOMAIN}/health" >/dev/null
+            curl -fsS --max-time 15 "https://${API_DOMAIN}/ready" >/dev/null
+          fi

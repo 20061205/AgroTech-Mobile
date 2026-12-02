@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "start": "tsx src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
+    "db:indexes": "tsx src/ensure-indexes.ts",
+    "db:indexes:prod": "node dist/ensure-indexes.js",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts"
   },

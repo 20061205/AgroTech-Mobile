@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  api:
+    name: API typecheck, build, test, Docker
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/api/package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
+      - name: Build API Docker image
+        working-directory: .
+        run: docker build -f apps/api/Dockerfile apps/api
+
+  mobile:
+    name: Mobile typecheck and static web export
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+
+      - name: Export static web bundle
+        env:
+          EXPO_NO_TELEMETRY: "1"
+          EXPO_PUBLIC_GRAPHQL_URL: https://129-225-119-248.sslip.io/graphql
+        run: npx expo export --platform web
+
+      - name: Run ESLint (non-blocking until pre-existing hook naming is resolved)
+        continue-on-error: true
+        run: npx eslint src
+
+  infra:
+    name: Validate Compose and Ansible syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Docker Compose config
+        env:
+          API_DOMAIN: api.example.com
+        run: docker compose -f infra/api/compose.yml config -q
+
+      - name: Install Ansible and validate playbook syntax
+        run: |
+          python3 -m pip install --user ansible-core
+          export PATH="$HOME/.local/bin:$PATH"
+          ansible-galaxy collection install -r infra/ansible/requirements.yml
+          ANSIBLE_CONFIG=infra/ansible/ansible.cfg ansible-playbook --syntax-check -i infra/ansible/inventory.example.ini infra/ansible/playbook.yml
