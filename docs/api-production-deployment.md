@@ -105,6 +105,49 @@ Before deploying publicly, rotate any development credentials and keep productio
 - Allowlist only the static egress IP(s) of your hosted `apps/api` service (or configure PrivateLink / VPC peering if supported by your Atlas tier and host).
 - Enable automated Atlas snapshots/backups for recovery.
 
+## Deploying `apps/api` over HTTPS
+
+[`apps/api/Dockerfile`](../apps/api/Dockerfile) builds a multi-stage Node 24 Alpine image running `node dist/index.js` as the non-root `node` user (`PORT=4001`, `NODE_ENV=production`, with a built-in `/health` `HEALTHCHECK`).
+
+### Option A — Managed Container PaaS (Render, Railway, Fly.io, Cloud Run)
+
+1. Point the service build context at `apps/api` using [`apps/api/Dockerfile`](../apps/api/Dockerfile) (and [`apps/api/.dockerignore`](../apps/api/.dockerignore)).
+2. Configure environment variables in the host dashboard:
+   - `NODE_ENV=production`
+   - `MONGODB_URI`, `CROP_MONGODB_URI` (if separate), `JWT_SECRET`
+   - `TRUST_PROXY=true` (so rate limiting reads `x-forwarded-for` from the platform load balancer)
+   - `CORS_ORIGIN` (comma-separated web origin allowlist if hosting a browser app; omit for mobile-only)
+   - `OPENWEATHER_API_KEY`, `TAVILY_API_KEY` (optional)
+3. Set the release / pre-deploy command (or run once per deployment) to:
+
+   ```sh
+   node dist/ensure-indexes.js
+   ```
+
+4. Point the platform's liveness/readiness checks at `/health` and `/ready`.
+
+### Option B — Self-Hosted VPS with Docker Compose + Automatic HTTPS (Caddy)
+
+[`infra/api/compose.yml`](../infra/api/compose.yml) and [`infra/api/Caddyfile`](../infra/api/Caddyfile) run `apps/api` behind Caddy with automatic Let's Encrypt TLS on ports `80` and `443`:
+
+```sh
+# 1. Populate apps/api/.env with production values (never commit .env)
+# 2. Ensure A/AAAA DNS records for your API domain point to the VPS
+cd infra/api
+API_DOMAIN=api.yourdomain.com docker compose up -d --build
+docker compose exec api node dist/ensure-indexes.js
+```
+
+### Post-Deploy Verification
+
+```sh
+curl -fsS https://api.yourdomain.com/health
+curl -fsS https://api.yourdomain.com/ready
+curl -fsS -X POST https://api.yourdomain.com/graphql \
+  -H "Content-Type: application/json" \
+  -d '{"query":"{ __typename }"}'
+```
+
 ## Remaining Hosting Prerequisites (Next Steps)
 
-- Deploy `apps/api` behind TLS (`https://.../graphql`) and point mobile builds (`EXPO_PUBLIC_GRAPHQL_URL`) to the HTTPS URL.
+- Configure `apps/mobile` release builds with `EXPO_PUBLIC_GRAPHQL_URL=https://api.yourdomain.com/graphql`, audit permissions in [`apps/mobile/app.json`](../apps/mobile/app.json), and build/test release binaries.
