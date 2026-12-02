@@ -64,7 +64,10 @@ export function leafletHtml(config: MapPageConfig) {
 <script>
 (function () {
   var config = ${scriptJson(page)};
-  function post(message) { if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(message)); }
+  function post(message) {
+    if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(message));
+    else if (window.parent && window.parent !== window) window.parent.postMessage({ source: 'agro-map', payload: message }, '*');
+  }
   if (!window.L) { post({ type: 'error', reason: 'library' }); return; }
   document.documentElement.style.setProperty('--accent', config.colors.accent);
 
@@ -137,6 +140,11 @@ export function leafletHtml(config: MapPageConfig) {
   }
 
   window.agroMap = { setState: function (state, refit) { current = state; render(state); if (refit) fit(state); } };
+  window.addEventListener('message', function (event) {
+    if (event.data && event.data.source === 'agro-map-host') {
+      window.agroMap.setState(event.data.state, !!event.data.refit);
+    }
+  });
   post({ type: 'ready' });
 })();
 </script>
