@@ -1,5 +1,6 @@
 import { tavily, type TavilyClient } from '@tavily/core';
 import { assistantText, type AssistantLanguage } from './assistant-language.js';
+import { GeminiAssistantLlm, type AssistantLlm } from './assistant-llm.js';
 
 export type AssistantSource = { title: string; url?: string | null; observedAt?: string | null };
 export type ProviderAnswer = { answer: string; sources: AssistantSource[] };
@@ -165,9 +166,13 @@ export class TavilySearchProvider {
 export type AssistantProviders = {
   weather: Pick<OpenWeatherProvider, 'forecast'>;
   search: Pick<TavilySearchProvider, 'search'>;
+  llm?: AssistantLlm;
 };
 
 export const defaultAssistantProviders = (): AssistantProviders => ({
   weather: new OpenWeatherProvider(process.env.OPENWEATHER_API_KEY),
   search: new TavilySearchProvider(process.env.TAVILY_API_KEY),
+  llm: process.env.LLM_PROVIDER === 'gemini' && process.env.LLM_MODEL?.trim() && process.env.LLM_API_KEY?.trim()
+    ? new GeminiAssistantLlm(process.env.LLM_API_KEY.trim(), process.env.LLM_MODEL.trim())
+    : undefined,
 });

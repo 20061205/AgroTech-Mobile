@@ -4,7 +4,7 @@ import { ObjectId, type Db, type Document } from 'mongodb';
 import type { AssistantProviders, AssistantSearchContext, AssistantSource } from './assistant-providers.js';
 import { cropAliases, modelBundleId, validDiagnosis } from './plant-model-contract.js';
 import { assistantText, type AssistantLanguage } from './assistant-language.js';
-
+import { validAssistantRewrite } from './assistant-llm.js';
 import { classifyAssistantQuestion } from './assistant-routing.js';
 
 export type AssistantIntent = 'CROP_GUIDE' | 'MARKET_PRICE' | 'WEATHER' | 'DISEASE' | 'APP_HELP' | 'GENERAL';
@@ -80,12 +80,20 @@ export async function answerAssistant(database: Db, cropDatabase: Db, providers:
 }
 
 async function routeAssistant(database: Db, cropDatabase: Db, providers: AssistantProviders, input: AssistantInput) {
-  const routes = input.intent ? [{ ...input, intent: input.intent }] : await classifyAssistantQuestion(cropDatabase, input);
+  const routes = input.intent ? [{ ...input, intent: input.intent }] : await classifyAssistantQuestion(cropDatabase, input, providers.llm);
   const replies = await Promise.all(routes.map(route => answerAssistantTopic(database, cropDatabase, providers, { ...input, ...route }, !input.intent)));
   const sources = [...new Map(replies.flatMap(reply => reply.sources).map(source => [JSON.stringify(source), source])).values()];
+  const evidence = replies.map(reply => reply.answer).join('\n\n');
+  let message = evidence;
+  if (providers.llm && evidence.length <= 6000 && replies.every((reply, index) => reply.sources.length || routes[index].intent === 'APP_HELP')) {
+    try {
+      const rewrite = await providers.llm.writeAnswer(input.question, input.language ?? 'en', evidence);
+      if (validAssistantRewrite(rewrite, evidence)) message = rewrite.trim();
+    } catch { /* Keep the original sourced reply. */ }
+  }
   return {
     intent: routes[0].intent,
-    reply: answer(replies.map(reply => reply.answer).join('\n\n'), sources, replies.some(reply => reply.usedSearchFallback)),
+    reply: answer(message, sources, replies.some(reply => reply.usedSearchFallback)),
   };
 }
 

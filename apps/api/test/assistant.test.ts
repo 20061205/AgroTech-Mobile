@@ -4,6 +4,7 @@ import { graphql } from 'graphql';
 import { ObjectId, type Db } from 'mongodb';
 import type { AssistantProviders } from '../src/assistant-providers.js';
 import { TavilySearchProvider } from '../src/assistant-providers.js';
+import { GeminiAssistantLlm } from '../src/assistant-llm.js';
 import { answerAssistant, clearAssistantHistory, deleteAssistantMessage, sendAssistantMessage } from '../src/assistant.js';
 import { modelBundleId } from '../src/plant-model-contract.js';
 import { createAppSchema } from '../src/schema.js';
@@ -22,6 +23,43 @@ const providers = (options: {
 });
 
 const cropDb = { collection: () => ({ findOne: async () => crop }) } as unknown as Db;
+
+test('Gemini extracts and rewrites while the server independently calls weather', async () => {
+  let modelCalls = 0;
+  const source = { title: 'Weather bulletin' };
+  const llm = new GeminiAssistantLlm('test-key', 'test-model', async (_, options) => {
+    const request = JSON.parse(String(options?.body));
+    assert.equal(request.tools, undefined);
+    modelCalls++;
+    const value = modelCalls === 1
+      ? [{ intent: 'WEATHER', location: 'Balangoda' }]
+      : 'In Balangoda, there is a 30% chance of rain.';
+    if (modelCalls === 2) assert.match(request.contents[0].parts[0].text, /Precipitation probability 30%/);
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(value) }] } }] });
+  });
+  const result = await answerAssistant({} as Db, {} as Db, { ...providers({
+    forecast: async place => {
+      assert.equal(place, 'Balangoda');
+      return { answer: 'Balangoda. Precipitation probability 30%.', sources: [source] };
+    },
+  }), llm }, { question: 'වහිනවද බලංගොඩට?', clientMutationId: 'request-llm-weather' });
+  assert.equal(modelCalls, 2);
+  assert.equal(result.answer, 'In Balangoda, there is a 30% chance of rain.');
+  assert.deepEqual(result.sources, [source]);
+});
+
+test('invalid model classification routes by rules and an altered forecast is discarded', async () => {
+  const result = await answerAssistant({} as Db, {} as Db, { ...providers({
+    forecast: async place => {
+      assert.equal(place, 'Balangoda');
+      return { answer: 'Rain probability 30%.', sources: [{ title: 'Weather bulletin' }] };
+    },
+  }), llm: {
+    classify: async () => [{ intent: 'WEATHER', tool: 'arbitrary' }],
+    writeAnswer: async () => 'Rain probability 90%.',
+  } }, { question: 'rainfall to balngoda', clientMutationId: 'request-llm-fallback' });
+  assert.equal(result.answer, 'Rain probability 30%.');
+});
 
 test('automatic routing combines crop guide, market and weather in one answer', async () => {
   const catalog = { collection: () => ({
