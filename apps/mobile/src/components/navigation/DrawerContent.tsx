@@ -2,7 +2,7 @@ import { DrawerContentScrollView, DrawerItemList, type DrawerContentComponentPro
 import { Alert, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppText, Tag } from '@/components/ui';
+import { AppText, BrandMark, Tag } from '@/components/ui';
 import { useSession } from '@/features/auth/session';
 import { createStyles, touchTarget, useTheme, useThemePreference } from '@/theme';
 
@@ -29,9 +29,7 @@ export function DrawerContent(props: DrawerContentComponentProps) {
       <DrawerContentScrollView {...props} contentContainerStyle={s.scroll}>
         <View style={s.brand}>
           <View style={s.brandRow}>
-            <View style={s.logo}>
-              <Icon name="leaf" size={22} color={t.colors.onPrimary} />
-            </View>
+            <BrandMark size={48} />
             <View style={s.brandText}>
               <AppText style={s.brandName}>AGROTECH</AppText>
               <AppText variant="caption">Farmer-first field companion</AppText>
@@ -80,14 +78,6 @@ const useStyles = createStyles(t => ({
     borderBottomColor: t.colors.border,
   },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.md },
-  logo: {
-    width: 40,
-    height: 40,
-    borderRadius: t.radius.md,
-    backgroundColor: t.colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   brandText: { flex: 1 },
   brandName: { fontWeight: '900', fontSize: 18, letterSpacing: 2, color: t.colors.text },
   themeToggle: {

@@ -1,5 +1,6 @@
 export { ActionTile } from './ActionTile';
 export { AppText, type TextVariant } from './AppText';
+export { BrandMark } from './BrandMark';
 export { Button } from './Button';
 export { Card } from './Card';
 export { Chip } from './Chip';
